@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FootyTag — High-Speed AFL Numpad Logger</title>
+  <title>FootyTag — Screen-Oriented AFL Numpad Logger & Reviewer</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -34,17 +34,17 @@
     header {
       background: var(--panel);
       border-bottom: 1px solid var(--border);
-      padding: 10px 16px;
+      padding: 8px 14px;
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       align-items: center;
       justify-content: space-between;
     }
 
     .brand {
       font-weight: 800;
-      font-size: 1.05rem;
+      font-size: 1rem;
       letter-spacing: -0.02em;
       display: flex;
       align-items: center;
@@ -53,7 +53,7 @@
     .brand span {
       background: var(--accent);
       color: #0f172a;
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       padding: 2px 6px;
       border-radius: 4px;
       text-transform: uppercase;
@@ -62,7 +62,7 @@
     .controls-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
     }
 
@@ -70,17 +70,17 @@
       background: var(--bg);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 6px 10px;
+      padding: 5px 8px;
       border-radius: 6px;
-      font-size: 0.85rem;
+      font-size: 0.82rem;
     }
     input[type="text"]:focus, input[type="number"]:focus {
       outline: none;
       border-color: var(--accent);
     }
 
-    .url-input { width: 280px; }
-    .team-input { width: 120px; font-weight: 600; }
+    .url-input { width: 230px; }
+    .team-input { width: 105px; font-weight: 600; }
     .team-home { border-left: 3px solid var(--home); }
     .team-away { border-left: 3px solid var(--away); }
 
@@ -88,9 +88,9 @@
       background: var(--panel-alt);
       color: var(--text);
       border: 1px solid var(--border);
-      padding: 6px 12px;
+      padding: 5px 10px;
       border-radius: 6px;
-      font-size: 0.84rem;
+      font-size: 0.8rem;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.12s, transform 0.05s;
@@ -102,11 +102,106 @@
     button.success { background: var(--neutral); color: #0f172a; border-color: var(--neutral); }
     button.success:hover { background: #34d399; }
 
+    /* Quarter & Screen Orientation Strip */
+    .orient-bar {
+      background: #0b1120;
+      border-bottom: 1px solid var(--border);
+      padding: 6px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.8rem;
+    }
+    .qtr-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .qtr-btn {
+      padding: 3px 9px;
+      font-size: 0.76rem;
+      background: var(--panel);
+      color: var(--muted);
+    }
+    .qtr-btn.active {
+      background: var(--text);
+      color: var(--bg);
+      border-color: var(--text);
+    }
+
+    .side-select-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      padding: 3px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .side-btn {
+      padding: 3px 9px;
+      font-size: 0.75rem;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+    }
+    .side-btn.active-home {
+      background: rgba(59, 130, 246, 0.25);
+      color: #93c5fd;
+      border-color: var(--home);
+    }
+    .side-btn.active-away {
+      background: rgba(244, 63, 94, 0.25);
+      color: #fda4af;
+      border-color: var(--away);
+    }
+
+    .end-qtr-btn {
+      background: #334155;
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 700;
+      padding: 4px 11px;
+      font-size: 0.76rem;
+    }
+    .end-qtr-btn:hover {
+      background: var(--accent);
+      color: #0f172a;
+    }
+
+    /* Mode Switcher */
+    .mode-switch {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+    }
+    .mode-switch button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      border-radius: 6px;
+    }
+    .mode-switch button.active-log {
+      background: var(--accent);
+      color: #0f172a;
+    }
+    .mode-switch button.active-review {
+      background: #38bdf8;
+      color: #0f172a;
+    }
+
     /* Main Workspace */
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 1.25fr 1fr;
+      grid-template-columns: 1.15fr 1.15fr;
       overflow: hidden;
     }
 
@@ -115,13 +210,13 @@
       main { grid-template-columns: 1fr; }
     }
 
-    /* Left Video & Numpad Section */
+    /* Left Video & Dual-Mode Numpad Section */
     .left-col {
       display: flex;
       flex-direction: column;
       border-right: 1px solid var(--border);
-      padding: 12px;
-      gap: 10px;
+      padding: 10px 12px;
+      gap: 8px;
       overflow-y: auto;
     }
 
@@ -157,9 +252,9 @@
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
       background: var(--panel);
-      padding: 8px 12px;
+      padding: 6px 10px;
       border-radius: 8px;
       border: 1px solid var(--border);
     }
@@ -169,8 +264,8 @@
       gap: 4px;
     }
     .speed-btns button {
-      padding: 4px 8px;
-      font-size: 0.78rem;
+      padding: 3px 7px;
+      font-size: 0.75rem;
     }
     .speed-btns button.active {
       background: var(--accent);
@@ -180,7 +275,7 @@
 
     .time-readout {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       font-weight: 700;
       color: var(--accent);
     }
@@ -190,37 +285,43 @@
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 10px;
+      padding: 9px;
+    }
+    .numpad-wrap.review-border {
+      border-color: #38bdf8;
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25);
     }
     .numpad-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
-      font-size: 0.78rem;
+      margin-bottom: 7px;
+      font-size: 0.76rem;
       color: var(--muted);
     }
     .numpad-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
+      gap: 7px;
     }
 
     .key-card {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 8px 10px;
+      padding: 7px 9px;
       border-radius: 8px;
       background: var(--bg);
       border: 1px solid var(--border);
-      min-height: 82px;
+      min-height: 76px;
       transition: background 0.12s, transform 0.05s;
     }
     .key-card.home { border-left: 4px solid var(--home); }
     .key-card.away { border-left: 4px solid var(--away); }
     .key-card.neutral { border-left: 4px solid var(--neutral); }
     .key-card.custom { border-left: 4px solid var(--custom); }
+    .key-card.zone { border-left: 4px solid #38bdf8; cursor: pointer; min-height: 68px; }
+    .key-card.zone:hover { background: #172554; }
     .key-card.flash {
       background: #334155;
       transform: scale(0.97);
@@ -242,52 +343,52 @@
 
     .key-num {
       font-family: ui-monospace, monospace;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       font-weight: 800;
       background: var(--panel-alt);
       padding: 1px 6px;
       border-radius: 4px;
       color: var(--accent);
     }
+    .key-card.zone .key-num {
+      color: #38bdf8;
+    }
     .key-sub {
-      font-size: 0.7rem;
+      font-size: 0.69rem;
       color: var(--muted);
+      font-weight: 600;
     }
     .key-label {
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       font-weight: 700;
-      margin-top: 4px;
+      margin-top: 3px;
     }
     .custom-label-input {
       width: 100%;
-      margin-top: 4px;
+      margin-top: 3px;
       padding: 2px 5px;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 700;
       background: rgba(168, 85, 247, 0.12);
       border: 1px solid rgba(168, 85, 247, 0.35);
       color: var(--text);
       border-radius: 4px;
     }
-    .custom-label-input:focus {
-      border-color: var(--custom);
-      background: var(--panel);
-    }
 
     .key-buffers {
       display: flex;
       align-items: center;
       gap: 4px;
-      margin-top: 6px;
-      padding-top: 5px;
+      margin-top: 5px;
+      padding-top: 4px;
       border-top: 1px solid rgba(255,255,255,0.06);
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       color: var(--muted);
     }
     .key-buffers input {
-      width: 38px;
-      padding: 2px 3px;
-      font-size: 0.72rem;
+      width: 36px;
+      padding: 1px 2px;
+      font-size: 0.7rem;
       text-align: center;
       font-weight: 600;
       background: var(--panel);
@@ -295,6 +396,34 @@
       border-radius: 4px;
       color: var(--text);
     }
+
+    /* Separate Home / 5 (50-50) / Away Winner Buttons inside Pass 2 */
+    .winner-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 8px;
+      padding: 6px 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.76rem;
+    }
+    .winner-btns {
+      display: flex;
+      gap: 5px;
+    }
+    .win-btn {
+      padding: 4px 11px;
+      font-size: 0.75rem;
+      border-radius: 5px;
+      background: var(--panel);
+      color: var(--muted);
+    }
+    .win-btn.active-home { background: var(--home); color: #fff; border-color: var(--home); }
+    .win-btn.active-neutral { background: var(--neutral); color: #0f172a; border-color: var(--neutral); font-weight: 800; }
+    .win-btn.active-away { background: var(--away); color: #fff; border-color: var(--away); }
 
     /* Right Log Section */
     .right-col {
@@ -305,19 +434,20 @@
     }
 
     .log-toolbar {
-      padding: 10px 12px;
+      padding: 9px 12px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
 
     .log-top-actions {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 6px;
     }
 
     .filter-pills {
@@ -327,7 +457,7 @@
     }
     .pill {
       padding: 3px 8px;
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       border-radius: 999px;
       background: var(--bg);
       border: 1px solid var(--border);
@@ -339,23 +469,24 @@
       border-color: var(--text);
     }
 
-    .detail-chips {
+    .stats-bar {
       display: flex;
       flex-wrap: wrap;
-      gap: 4px;
+      gap: 5px;
       align-items: center;
-    }
-    .detail-chips span {
+      background: var(--bg);
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
       font-size: 0.72rem;
-      color: var(--muted);
-      margin-right: 4px;
     }
-    .chip {
-      padding: 2px 7px;
-      font-size: 0.72rem;
-      border-radius: 4px;
+    .stat-pill {
       background: var(--panel-alt);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #e2e8f0;
     }
+    .stat-pill strong { color: #38bdf8; }
 
     .table-wrap {
       flex: 1;
@@ -365,43 +496,105 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
     }
     th {
       position: sticky;
       top: 0;
       background: var(--panel);
       text-align: left;
-      padding: 8px 8px;
-      font-size: 0.72rem;
+      padding: 7px 6px;
+      font-size: 0.69rem;
       text-transform: uppercase;
       color: var(--muted);
       border-bottom: 1px solid var(--border);
       z-index: 2;
     }
     td {
-      padding: 6px 8px;
+      padding: 5px 6px;
       border-bottom: 1px solid var(--border);
       vertical-align: middle;
     }
     tr:hover td { background: rgba(255,255,255,0.03); }
+    tr.selected-row td { background: rgba(56, 189, 248, 0.13); }
+    tr.qtr-break-row td {
+      background: rgba(245, 158, 11, 0.12);
+      border-top: 1px solid rgba(245, 158, 11, 0.4);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.4);
+    }
 
     .badge {
       display: inline-block;
-      padding: 2px 6px;
+      padding: 2px 5px;
       border-radius: 4px;
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       font-weight: 700;
+      white-space: nowrap;
     }
     .badge.home { background: rgba(59,130,246,0.2); color: #93c5fd; }
     .badge.away { background: rgba(244,63,94,0.2); color: #fda4af; }
     .badge.neutral { background: rgba(16,185,129,0.2); color: #6ee7b7; }
     .badge.custom { background: rgba(168,85,247,0.2); color: #d8b4fe; }
+    .badge.qtr-end { background: rgba(245,158,11,0.25); color: #fcd34d; }
 
+    .compass-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+    .tactical-sub {
+      font-size: 0.68rem;
+      color: var(--muted);
+      display: block;
+    }
+
+    /* Separate Home / 5 / Away Mini Buttons per Row */
+    .row-win-group {
+      display: inline-flex;
+      gap: 2px;
+    }
+    .row-win-btn {
+      padding: 2px 5px;
+      font-size: 0.67rem;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.04);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .row-win-btn.active-home {
+      background: var(--home);
+      color: #fff;
+      border-color: var(--home);
+    }
+    .row-win-btn.active-neutral {
+      background: var(--neutral);
+      color: #0f172a;
+      border-color: var(--neutral);
+      font-weight: 800;
+    }
+    .row-win-btn.active-away {
+      background: var(--away);
+      color: #fff;
+      border-color: var(--away);
+    }
+
+    .offset-cell {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      white-space: nowrap;
+    }
     .mini-offset {
-      width: 38px;
-      padding: 2px 3px;
-      font-size: 0.75rem;
+      width: 34px;
+      padding: 2px 2px;
+      font-size: 0.72rem;
       text-align: center;
       background: var(--panel);
       border: 1px solid var(--border);
@@ -413,15 +606,24 @@
       color: var(--accent);
       font-weight: 700;
     }
+    .std-hint {
+      font-size: 0.66rem;
+      color: var(--muted);
+      background: rgba(255,255,255,0.04);
+      padding: 2px 4px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
 
     .note-input {
       width: 100%;
+      min-width: 65px;
       background: transparent;
       border: 1px solid transparent;
       color: var(--text);
-      padding: 3px 6px;
+      padding: 2px 4px;
       border-radius: 4px;
-      font-size: 0.8rem;
+      font-size: 0.76rem;
     }
     .note-input:hover, .note-input:focus {
       background: var(--panel);
@@ -430,11 +632,11 @@
 
     .row-actions {
       display: flex;
-      gap: 4px;
+      gap: 3px;
     }
     .icon-btn {
-      padding: 3px 7px;
-      font-size: 0.75rem;
+      padding: 3px 6px;
+      font-size: 0.72rem;
     }
 
     .toast {
@@ -460,18 +662,38 @@
 <body tabindex="-1">
 
 <header>
-  <div class="brand">FootyTag <span>9-Key Numpad</span></div>
+  <div class="brand">FootyTag <span>Screen-Compass Edition</span></div>
 
   <div class="controls-row">
     <input type="text" id="ytUrl" class="url-input" placeholder="Paste YouTube URL or Video ID..." onkeydown="if(event.key==='Enter') loadVideo()" />
     <button class="primary" onclick="loadVideo()">Load Video</button>
-    <input type="text" id="homeName" class="team-input team-home" value="Home" title="Home Team Name" onchange="renderTable()" />
-    <input type="text" id="awayName" class="team-input team-away" value="Away" title="Away Team Name" onchange="renderTable()" />
+    <input type="text" id="homeName" class="team-input team-home" value="Home" title="Home Team Name" onchange="updateOrientationUI(); renderTable();" />
+    <input type="text" id="awayName" class="team-input team-away" value="Away" title="Away Team Name" onchange="updateOrientationUI(); renderTable();" />
   </div>
 </header>
 
+<!-- Quarter & Screen Orientation Strip -->
+<div class="orient-bar">
+  <div class="qtr-group">
+    <span style="color:var(--muted); font-weight:700; margin-right:4px;">Quarter:</span>
+    <button class="qtr-btn active" data-q="Q1" onclick="setQuarter('Q1')">Q1</button>
+    <button class="qtr-btn" data-q="Q2" onclick="setQuarter('Q2')">Q2</button>
+    <button class="qtr-btn" data-q="Q3" onclick="setQuarter('Q3')">Q3</button>
+    <button class="qtr-btn" data-q="Q4" onclick="setQuarter('Q4')">Q4</button>
+  </div>
+
+  <!-- Separate Left / Right Team Setup -->
+  <div class="side-select-group">
+    <span style="color:var(--muted); font-size:0.74rem; font-weight:600;">Left of Screen (<span id="activeQtrLabel">Q1</span>):</span>
+    <button class="side-btn" id="leftHomeBtn" onclick="setLeftTeam('home')">Home ← | → Away</button>
+    <button class="side-btn" id="leftAwayBtn" onclick="setLeftTeam('away')">Away ← | → Home</button>
+  </div>
+
+  <button class="end-qtr-btn" id="endQtrBtn" onclick="endQuarter()">⏸ End Q1 (Pause, Log & Flip)</button>
+</div>
+
 <main>
-  <!-- Left: Video & Numpad -->
+  <!-- Left: Video & Dual-Mode Numpad -->
   <section class="left-col">
     <div class="video-wrap">
       <div class="video-placeholder" id="videoStatus">Paste a YouTube match link above and click <strong>Load Video</strong></div>
@@ -479,7 +701,7 @@
     </div>
 
     <div class="transport-bar">
-      <div style="display:flex; gap:6px; align-items:center;">
+      <div style="display:flex; gap:5px; align-items:center;">
         <button onclick="togglePlay()">⏯ Space</button>
         <button onclick="seekRel(-3)">⏪ -3s</button>
         <button onclick="seekRel(3)">+3s ⏩</button>
@@ -495,15 +717,20 @@
       </div>
     </div>
 
-    <div class="numpad-wrap">
+    <!-- Numpad Container -->
+    <div class="numpad-wrap" id="numpadWrap">
       <div class="numpad-header">
-        <span><strong>Category Standards</strong> (Adjust Pre/Post anytime — updates all clips in category)</span>
-        <span><strong>Z</strong> = Undo</span>
+        <div class="mode-switch">
+          <button id="modeLogBtn" class="active-log" onclick="setMode('LOG')">Pass 1: Log Events</button>
+          <button id="modeReviewBtn" onclick="setMode('REVIEW')">Pass 2: Compass & Winner</button>
+        </div>
+        <span id="numpadHint"><strong>Z</strong> = Undo</span>
       </div>
-      <div class="numpad-grid">
-        <!-- Row 7 8 9 -->
+
+      <!-- PASS 1 GRID: Screen-Oriented Event Categories -->
+      <div class="numpad-grid" id="gridLog">
         <div class="key-card home" id="btn-7">
-          <div class="key-hit" onclick="logHotkey('7')">
+          <div class="key-hit" onclick="handleNumpad('7')">
             <div class="key-top"><span class="key-num">7</span><span class="key-sub" id="sub-home-1">Home</span></div>
             <div class="key-label">Shot Home</div>
           </div>
@@ -514,7 +741,7 @@
         </div>
 
         <div class="key-card custom" id="btn-8">
-          <div class="key-hit" onclick="logHotkey('8')">
+          <div class="key-hit" onclick="handleNumpad('8')">
             <div class="key-top"><span class="key-num">8</span><span class="key-sub">Flex Slot</span></div>
           </div>
           <input type="text" id="label-8" class="custom-label-input" value="Custom 8" title="Click to rename hotkey 8" onchange="saveCustomLabels()" />
@@ -525,7 +752,7 @@
         </div>
 
         <div class="key-card away" id="btn-9">
-          <div class="key-hit" onclick="logHotkey('9')">
+          <div class="key-hit" onclick="handleNumpad('9')">
             <div class="key-top"><span class="key-num">9</span><span class="key-sub" id="sub-away-1">Away</span></div>
             <div class="key-label">Shot Away</div>
           </div>
@@ -535,9 +762,8 @@
           </div>
         </div>
 
-        <!-- Row 4 5 6 -->
         <div class="key-card neutral" id="btn-4">
-          <div class="key-hit" onclick="logHotkey('4')">
+          <div class="key-hit" onclick="handleNumpad('4')">
             <div class="key-top"><span class="key-num">4</span><span class="key-sub">Stoppage</span></div>
             <div class="key-label">Centre Bounce</div>
           </div>
@@ -548,7 +774,7 @@
         </div>
 
         <div class="key-card neutral" id="btn-5">
-          <div class="key-hit" onclick="logHotkey('5')">
+          <div class="key-hit" onclick="handleNumpad('5')">
             <div class="key-top"><span class="key-num">5</span><span class="key-sub">Stoppage</span></div>
             <div class="key-label">Ball Up</div>
           </div>
@@ -559,7 +785,7 @@
         </div>
 
         <div class="key-card neutral" id="btn-6">
-          <div class="key-hit" onclick="logHotkey('6')">
+          <div class="key-hit" onclick="handleNumpad('6')">
             <div class="key-top"><span class="key-num">6</span><span class="key-sub">Boundary</span></div>
             <div class="key-label">Throw In</div>
           </div>
@@ -569,11 +795,11 @@
           </div>
         </div>
 
-        <!-- Row 1 2 3 -->
+        <!-- Screen-Oriented Kick-Ins (1 = Left of Screen, 3 = Right of Screen) -->
         <div class="key-card home" id="btn-1">
-          <div class="key-hit" onclick="logHotkey('1')">
-            <div class="key-top"><span class="key-num">1</span><span class="key-sub" id="sub-home-2">Home</span></div>
-            <div class="key-label">Kick In Home</div>
+          <div class="key-hit" onclick="handleNumpad('1')">
+            <div class="key-top"><span class="key-num">1</span><span class="key-sub" id="sub-left-ki">Home</span></div>
+            <div class="key-label">Kick In Left ◀</div>
           </div>
           <div class="key-buffers">
             <span>Pre</span><input type="number" id="pre-1" min="0" max="60" onchange="saveBuffers()" />s
@@ -582,7 +808,7 @@
         </div>
 
         <div class="key-card custom" id="btn-2">
-          <div class="key-hit" onclick="logHotkey('2')">
+          <div class="key-hit" onclick="handleNumpad('2')">
             <div class="key-top"><span class="key-num">2</span><span class="key-sub">Flex Slot</span></div>
           </div>
           <input type="text" id="label-2" class="custom-label-input" value="Custom 2" title="Click to rename hotkey 2" onchange="saveCustomLabels()" />
@@ -593,13 +819,67 @@
         </div>
 
         <div class="key-card away" id="btn-3">
-          <div class="key-hit" onclick="logHotkey('3')">
-            <div class="key-top"><span class="key-num">3</span><span class="key-sub" id="sub-away-2">Away</span></div>
-            <div class="key-label">Kick In Away</div>
+          <div class="key-hit" onclick="handleNumpad('3')">
+            <div class="key-top"><span class="key-num">3</span><span class="key-sub" id="sub-right-ki">Away</span></div>
+            <div class="key-label">Kick In Right ▶</div>
           </div>
           <div class="key-buffers">
             <span>Pre</span><input type="number" id="pre-3" min="0" max="60" onchange="saveBuffers()" />s
             <span>Post</span><input type="number" id="post-3" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
+      </div>
+
+      <!-- PASS 2 GRID: Pure Screen Compass (1-9) -->
+      <div id="reviewPadContainer" style="display:none;">
+        <div class="numpad-grid">
+          <div class="key-card zone" id="zbtn-7" onclick="handleNumpad('7')">
+            <div class="key-top"><span class="key-num">7</span><span class="key-sub">NW ↖</span></div>
+            <div class="key-label">Top-Left</div>
+          </div>
+          <div class="key-card zone" id="zbtn-8" onclick="handleNumpad('8')">
+            <div class="key-top"><span class="key-num">8</span><span class="key-sub">N ↑</span></div>
+            <div class="key-label">Top-Mid (Far)</div>
+          </div>
+          <div class="key-card zone" id="zbtn-9" onclick="handleNumpad('9')">
+            <div class="key-top"><span class="key-num">9</span><span class="key-sub">NE ↗</span></div>
+            <div class="key-label">Top-Right</div>
+          </div>
+
+          <div class="key-card zone" id="zbtn-4" onclick="handleNumpad('4')">
+            <div class="key-top"><span class="key-num">4</span><span class="key-sub">W ←</span></div>
+            <div class="key-label">Mid-Left</div>
+          </div>
+          <div class="key-card zone" id="zbtn-5" onclick="handleNumpad('5')">
+            <div class="key-top"><span class="key-num">5</span><span class="key-sub">C / Neutral •</span></div>
+            <div class="key-label">5 — Centre / None</div>
+          </div>
+          <div class="key-card zone" id="zbtn-6" onclick="handleNumpad('6')">
+            <div class="key-top"><span class="key-num">6</span><span class="key-sub">E →</span></div>
+            <div class="key-label">Mid-Right</div>
+          </div>
+
+          <div class="key-card zone" id="zbtn-1" onclick="handleNumpad('1')">
+            <div class="key-top"><span class="key-num">1</span><span class="key-sub">SW ↙</span></div>
+            <div class="key-label">Bottom-Left</div>
+          </div>
+          <div class="key-card zone" id="zbtn-2" onclick="handleNumpad('2')">
+            <div class="key-top"><span class="key-num">2</span><span class="key-sub">S ↓</span></div>
+            <div class="key-label">Bottom-Mid (Near)</div>
+          </div>
+          <div class="key-card zone" id="zbtn-3" onclick="handleNumpad('3')">
+            <div class="key-top"><span class="key-num">3</span><span class="key-sub">SE ↘</span></div>
+            <div class="key-label">Bottom-Right</div>
+          </div>
+        </div>
+
+        <!-- Separate Home / 5 (50-50) / Away Winner Buttons -->
+        <div class="winner-strip">
+          <span>Winner (<strong>-</strong> Home | <strong>*</strong> 5 | <strong>+</strong> Away):</span>
+          <div class="winner-btns">
+            <button class="win-btn" id="win-home" onclick="toggleClipWinner('home')">Home</button>
+            <button class="win-btn" id="win-neutral" onclick="toggleClipWinner('neutral')" title="No clear winner / 50-50">5 (None)</button>
+            <button class="win-btn" id="win-away" onclick="toggleClipWinner('away')">Away</button>
           </div>
         </div>
       </div>
@@ -610,8 +890,11 @@
   <section class="right-col">
     <div class="log-toolbar">
       <div class="log-top-actions">
-        <strong style="font-size:0.9rem;">Logged Clips (<span id="countLabel">0</span>)</strong>
-        <div style="display:flex; gap:6px;">
+        <strong style="font-size:0.88rem;">Logged Clips (<span id="countLabel">0</span>)</strong>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <label style="font-size:0.73rem; color:var(--muted); display:flex; align-items:center; gap:4px; cursor:pointer;" title="Auto-play next clip after pressing 1-9 compass key">
+            <input type="checkbox" id="autoAdvanceChk" checked /> Auto-next
+          </label>
           <button onclick="undoLast()">Undo (Z)</button>
           <button onclick="clearAll()">Clear</button>
           <button class="success" onclick="exportCSV()">Export CSV</button>
@@ -621,19 +904,8 @@
       <!-- Pass 2 Filter Pills -->
       <div class="filter-pills" id="filterPills"></div>
 
-      <!-- Optional Pass 2 Quick Stamp Chips -->
-      <div class="detail-chips">
-        <span>Stamp active/top note:</span>
-        <button class="chip" onclick="stampDetail('Left')">Left</button>
-        <button class="chip" onclick="stampDetail('Corridor')">Corridor</button>
-        <button class="chip" onclick="stampDetail('Right')">Right</button>
-        <button class="chip" onclick="stampDetail('Long')">Long</button>
-        <button class="chip" onclick="stampDetail('Short')">Short</button>
-        <button class="chip" onclick="stampDetail('Goal')">Goal</button>
-        <button class="chip" onclick="stampDetail('Behind')">Behind</button>
-        <button class="chip" onclick="stampDetail('Clearance')">Clearance</button>
-        <button class="chip" onclick="stampDetail('Turnover')">Turnover</button>
-      </div>
+      <!-- Live Compass & Winner Readout -->
+      <div class="stats-bar" id="statsBar" style="display:none;"></div>
     </div>
 
     <div class="table-wrap">
@@ -641,10 +913,12 @@
         <thead>
           <tr>
             <th>#</th>
+            <th>Qtr</th>
             <th>Hit</th>
-            <th>Pre / Post</th>
-            <th>Window</th>
+            <th>Pre / Post (Std)</th>
             <th>Event</th>
+            <th>Winner</th>
+            <th>Compass / Resolved</th>
             <th>Notes</th>
             <th></th>
           </tr>
@@ -662,10 +936,15 @@
   let apiReady = false;
   let pendingVideoId = null;
   let videoId = '';
-  let events = JSON.parse(localStorage.getItem('footytag_events_v5') || '[]');
+  let events = JSON.parse(localStorage.getItem('footytag_events_v9') || '[]');
   let activeFilter = 'ALL';
   let previewStopTime = null;
   let selectedEventId = null;
+  let padMode = 'LOG'; // 'LOG' or 'REVIEW'
+
+  // Quarter & Screen Orientation ('R' = Home on Left kicking Left-to-Right; 'L' = Away on Left kicking Left-to-Right)
+  let currentQuarter = 'Q1';
+  let qtrDirs = Object.assign({ Q1: 'R', Q2: 'L', Q3: 'R', Q4: 'L' }, JSON.parse(localStorage.getItem('footytag_qtrdirs_v1') || '{}'));
 
   const DEFAULT_BUFFERS = {
     '7': { pre: 6, post: 5 }, // Shot Home
@@ -674,38 +953,202 @@
     '4': { pre: 3, post: 8 }, // Centre Bounce
     '5': { pre: 3, post: 8 }, // Ball Up
     '6': { pre: 3, post: 8 }, // Throw In
-    '1': { pre: 3, post: 8 }, // Kick In Home
+    '1': { pre: 3, post: 8 }, // Kick In Left
     '2': { pre: 4, post: 6 }, // Custom 2
-    '3': { pre: 3, post: 8 }  // Kick In Away
+    '3': { pre: 3, post: 8 }  // Kick In Right
+  };
+
+  const COMPASS_MAP = {
+    '7': { code: 'NW', label: 'Top-Left', row: 'Far', col: 'L' },
+    '8': { code: 'N',  label: 'Top-Mid',  row: 'Far', col: 'C' },
+    '9': { code: 'NE', label: 'Top-Right',row: 'Far', col: 'R' },
+    '4': { code: 'W',  label: 'Mid-Left', row: 'Corridor', col: 'L' },
+    '5': { code: 'C',  label: 'Centre / None', row: 'Corridor', col: 'C' },
+    '6': { code: 'E',  label: 'Mid-Right',row: 'Corridor', col: 'R' },
+    '1': { code: 'SW', label: 'Bot-Left', row: 'Near', col: 'L' },
+    '2': { code: 'S',  label: 'Bot-Mid',  row: 'Near', col: 'C' },
+    '3': { code: 'SE', label: 'Bot-Right',row: 'Near', col: 'R' }
   };
 
   let buffers = Object.assign({}, DEFAULT_BUFFERS, JSON.parse(localStorage.getItem('footytag_buffers_v2') || '{}'));
   let customLabels = Object.assign({ '8': 'Custom 8', '2': 'Custom 2' }, JSON.parse(localStorage.getItem('footytag_custom_labels_v1') || '{}'));
 
-  function getKeySpec(key) {
-    const map = {
-      '7': { type: 'Shot Home', side: 'home' },
-      '8': { type: customLabels['8'] || 'Custom 8', side: 'custom' },
-      '9': { type: 'Shot Away', side: 'away' },
-      '4': { type: 'Centre Bounce', side: 'neutral' },
-      '5': { type: 'Ball Up', side: 'neutral' },
-      '6': { type: 'Throw In', side: 'neutral' },
-      '1': { type: 'Kick In Home', side: 'home' },
-      '2': { type: customLabels['2'] || 'Custom 2', side: 'custom' },
-      '3': { type: 'Kick In Away', side: 'away' }
-    };
-    return map[key];
+  function setQuarter(q) {
+    currentQuarter = q;
+    document.querySelectorAll('.qtr-btn').forEach(b => b.classList.toggle('active', b.dataset.q === q));
+    updateOrientationUI();
   }
 
-  // Compute start/end dynamically from rawTime + category standard (or individual clip override)
+  function setLeftTeam(teamSide) {
+    const dir = teamSide === 'home' ? 'R' : 'L';
+    const oppDir = dir === 'R' ? 'L' : 'R';
+    const order = ['Q1', 'Q2', 'Q3', 'Q4'];
+    const startIdx = order.indexOf(currentQuarter);
+
+    for (let i = startIdx; i < order.length; i++) {
+      qtrDirs[order[i]] = ((i - startIdx) % 2 === 0) ? dir : oppDir;
+    }
+
+    localStorage.setItem('footytag_qtrdirs_v1', JSON.stringify(qtrDirs));
+    updateOrientationUI();
+    renderTable();
+  }
+
+  function endQuarter() {
+    if (player && typeof player.pauseVideo === 'function') {
+      player.pauseVideo();
+    }
+    previewStopTime = null;
+
+    const now = (player && typeof player.getCurrentTime === 'function') ? player.getCurrentTime() : 0;
+    const endedQtr = currentQuarter;
+
+    const marker = {
+      id: Date.now() + Math.random(),
+      key: 'QTR',
+      quarter: endedQtr,
+      rawTime: Math.round(now * 10) / 10,
+      customPre: 0,
+      customPost: 0,
+      eventType: `End ${endedQtr}`,
+      side: 'qtr-end',
+      winner: '',
+      compassKey: '',
+      note: 'Quarter break — ends flipped'
+    };
+
+    events.unshift(marker);
+    selectedEventId = marker.id;
+    saveEvents();
+
+    const order = ['Q1', 'Q2', 'Q3', 'Q4'];
+    const idx = order.indexOf(endedQtr);
+    if (idx !== -1 && idx + 1 < order.length) {
+      const nextQtr = order[idx + 1];
+      qtrDirs[nextQtr] = (qtrDirs[endedQtr] === 'R') ? 'L' : 'R';
+      localStorage.setItem('footytag_qtrdirs_v1', JSON.stringify(qtrDirs));
+      setQuarter(nextQtr);
+      showToast(`Paused & logged End ${endedQtr} — switched to ${nextQtr} & flipped ends`);
+    } else {
+      showToast(`Paused & logged End ${endedQtr} (Full Time)`);
+    }
+
+    renderTable();
+  }
+
+  function updateOrientationUI() {
+    const home = document.getElementById('homeName').value.trim() || 'Home';
+    const away = document.getElementById('awayName').value.trim() || 'Away';
+    const dir = qtrDirs[currentQuarter] || 'R';
+
+    document.getElementById('activeQtrLabel').textContent = currentQuarter;
+    document.getElementById('endQtrBtn').textContent = `⏸ End ${currentQuarter} (Pause, Log & Flip)`;
+    document.getElementById('sub-home-1').textContent = home;
+    document.getElementById('sub-away-1').textContent = away;
+
+    const leftHomeBtn = document.getElementById('leftHomeBtn');
+    const leftAwayBtn = document.getElementById('leftAwayBtn');
+    leftHomeBtn.textContent = `${home} (Left) →`;
+    leftAwayBtn.textContent = `${away} (Left) →`;
+
+    const btn1 = document.getElementById('btn-1');
+    const btn3 = document.getElementById('btn-3');
+
+    if (dir === 'R') {
+      leftHomeBtn.className = 'side-btn active-home';
+      leftAwayBtn.className = 'side-btn';
+      document.getElementById('sub-left-ki').textContent = home;
+      document.getElementById('sub-right-ki').textContent = away;
+      btn1.className = 'key-card home';
+      btn3.className = 'key-card away';
+    } else {
+      leftHomeBtn.className = 'side-btn';
+      leftAwayBtn.className = 'side-btn active-away';
+      document.getElementById('sub-left-ki').textContent = away;
+      document.getElementById('sub-right-ki').textContent = home;
+      btn1.className = 'key-card away';
+      btn3.className = 'key-card home';
+    }
+    updateWinnerButtons();
+  }
+
+  function setMode(mode) {
+    padMode = mode;
+    const isLog = mode === 'LOG';
+    document.getElementById('gridLog').style.display = isLog ? 'grid' : 'none';
+    document.getElementById('reviewPadContainer').style.display = isLog ? 'none' : 'block';
+    document.getElementById('modeLogBtn').className = isLog ? 'active-log' : '';
+    document.getElementById('modeReviewBtn').className = !isLog ? 'active-review' : '';
+    document.getElementById('numpadWrap').classList.toggle('review-border', !isLog);
+    document.getElementById('numpadHint').innerHTML = isLog
+      ? '<strong>Z</strong> = Undo'
+      : '<strong>0</strong> = Replay | <strong>-</strong> Home / <strong>*</strong> 5 / <strong>+</strong> Away';
+    updateWinnerButtons();
+  }
+
+  function getKeySpec(key, quarterOverride) {
+    const q = quarterOverride || currentQuarter;
+    const dir = qtrDirs[q] || 'R';
+    if (key === '7') return { type: 'Shot Home', side: 'home' };
+    if (key === '9') return { type: 'Shot Away', side: 'away' };
+    if (key === '4') return { type: 'Centre Bounce', side: 'neutral' };
+    if (key === '5') return { type: 'Ball Up', side: 'neutral' };
+    if (key === '6') return { type: 'Throw In', side: 'neutral' };
+    if (key === '8') return { type: customLabels['8'] || 'Custom 8', side: 'custom' };
+    if (key === '2') return { type: customLabels['2'] || 'Custom 2', side: 'custom' };
+    if (key === '1') {
+      return dir === 'R'
+        ? { type: 'Kick In Home', side: 'home' }
+        : { type: 'Kick In Away', side: 'away' };
+    }
+    if (key === '3') {
+      return dir === 'R'
+        ? { type: 'Kick In Away', side: 'away' }
+        : { type: 'Kick In Home', side: 'home' };
+    }
+    return null;
+  }
+
+  function resolveTacticalDirection(ev) {
+    if (!ev.compassKey || !COMPASS_MAP[ev.compassKey]) return '';
+    const c = COMPASS_MAP[ev.compassKey];
+    const dir = qtrDirs[ev.quarter || 'Q1'] || 'R';
+
+    const refSide = (ev.side === 'home' || ev.side === 'away') ? ev.side : ev.winner;
+    if (!refSide || refSide === 'neutral') {
+      return `${c.code} (${c.label})`;
+    }
+
+    const attacksRight = (refSide === 'home' && dir === 'R') || (refSide === 'away' && dir === 'L');
+
+    let depth = 'Mid';
+    if (attacksRight) {
+      depth = c.col === 'R' ? 'Long/Fwd' : (c.col === 'L' ? 'Short/Back' : 'Mid');
+    } else {
+      depth = c.col === 'L' ? 'Long/Fwd' : (c.col === 'R' ? 'Short/Back' : 'Mid');
+    }
+
+    let flank = 'Corridor';
+    if (attacksRight) {
+      flank = c.row === 'Far' ? 'Left Wing' : (c.row === 'Near' ? 'Right Wing' : 'Corridor');
+    } else {
+      flank = c.row === 'Near' ? 'Left Wing' : (c.row === 'Far' ? 'Right Wing' : 'Corridor');
+    }
+
+    return `${depth} · ${flank}`;
+  }
+
   function getClipBounds(ev) {
+    if (ev.key === 'QTR') {
+      return { pre: 0, post: 0, stdPre: 0, stdPost: 0, start: ev.rawTime, end: ev.rawTime };
+    }
     const catBuf = buffers[ev.key] || { pre: 4, post: 6 };
     const pre = (ev.customPre !== undefined && ev.customPre !== null && ev.customPre !== '') ? Number(ev.customPre) : catBuf.pre;
     const post = (ev.customPost !== undefined && ev.customPost !== null && ev.customPost !== '') ? Number(ev.customPost) : catBuf.post;
     const raw = ev.rawTime !== undefined ? ev.rawTime : 0;
     const start = Math.max(0, Math.round((raw - pre) * 10) / 10);
     const end = Math.round((raw + post) * 10) / 10;
-    return { pre, post, start, end };
+    return { pre, post, stdPre: catBuf.pre, stdPost: catBuf.post, start, end };
   }
 
   function initConfigUI() {
@@ -717,6 +1160,7 @@
     });
     document.getElementById('label-8').value = customLabels['8'] || 'Custom 8';
     document.getElementById('label-2').value = customLabels['2'] || 'Custom 2';
+    updateOrientationUI();
     renderFilterPills();
   }
 
@@ -731,7 +1175,7 @@
     });
     localStorage.setItem('footytag_buffers_v2', JSON.stringify(buffers));
     renderTable();
-    showToast('Updated category buffer standard');
+    showToast('Updated category preset standard');
   }
 
   function saveCustomLabels() {
@@ -768,7 +1212,6 @@
     return match ? match[1] : null;
   }
 
-  // Pull keyboard focus out of the YouTube iframe so hotkeys always fire immediately
   function reclaimFocus() {
     if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
       document.activeElement.blur();
@@ -890,12 +1333,22 @@
     const away = document.getElementById('awayName').value.trim() || 'Away';
     if (side === 'home') return home;
     if (side === 'away') return away;
+    if (side === 'neutral') return '5 (None / 50-50)';
     if (side === 'custom') return 'Flex';
+    if (side === 'qtr-end') return 'Quarter Break';
     return 'Neutral';
   }
 
+  function handleNumpad(key) {
+    if (padMode === 'LOG') {
+      logHotkey(key);
+    } else {
+      tagCompass(key);
+    }
+  }
+
   function logHotkey(key) {
-    const spec = getKeySpec(key);
+    const spec = getKeySpec(key, currentQuarter);
     if (!spec) return;
 
     const btn = document.getElementById('btn-' + key);
@@ -909,11 +1362,14 @@
     const ev = {
       id: Date.now() + Math.random(),
       key,
+      quarter: currentQuarter,
       rawTime: Math.round(now * 10) / 10,
       customPre: null,
       customPost: null,
       eventType: spec.type,
       side: spec.side,
+      winner: (spec.side === 'home' || spec.side === 'away') ? spec.side : '',
+      compassKey: '',
       note: ''
     };
 
@@ -922,7 +1378,85 @@
     saveEvents();
     renderTable();
     const bounds = getClipBounds(ev);
-    showToast(`Logged ${spec.type} @ ${formatTime(ev.rawTime)} (${formatTime(bounds.start)}–${formatTime(bounds.end)})`);
+    showToast(`[${currentQuarter}] ${spec.type} @ ${formatTime(ev.rawTime)} (${formatTime(bounds.start)}–${formatTime(bounds.end)})`);
+  }
+
+  function getNormalizedEvents() {
+    return events.map(ev => {
+      if (ev.key === '1' || ev.key === '3') {
+        const spec = getKeySpec(ev.key, ev.quarter || 'Q1');
+        return Object.assign({}, ev, { eventType: spec.type, side: spec.side });
+      }
+      if (ev.key === '8') return Object.assign({}, ev, { eventType: customLabels['8'] || 'Custom 8' });
+      if (ev.key === '2') return Object.assign({}, ev, { eventType: customLabels['2'] || 'Custom 2' });
+      return ev;
+    });
+  }
+
+  function getFilteredEvents() {
+    const normalized = getNormalizedEvents();
+    return activeFilter === 'ALL'
+      ? normalized
+      : normalized.filter(e => e.eventType === activeFilter);
+  }
+
+  function tagCompass(key) {
+    const comp = COMPASS_MAP[key];
+    if (!comp) return;
+
+    const btn = document.getElementById('zbtn-' + key);
+    if (btn) {
+      btn.classList.add('flash');
+      setTimeout(() => btn.classList.remove('flash'), 140);
+    }
+
+    const filtered = getFilteredEvents().filter(e => e.key !== 'QTR');
+    if (filtered.length === 0) return;
+
+    const targetNorm = filtered.find(e => e.id === selectedEventId) || filtered[0];
+    const realEv = events.find(e => e.id === targetNorm.id);
+    if (!realEv) return;
+
+    realEv.compassKey = key;
+    saveEvents();
+    showToast(`Compass ${key} (${comp.code} ${comp.label})`);
+
+    if (document.getElementById('autoAdvanceChk').checked) {
+      const idx = filtered.findIndex(e => e.id === realEv.id);
+      if (idx !== -1 && idx + 1 < filtered.length) {
+        const nextEv = filtered[idx + 1];
+        previewClip(nextEv.id, false);
+        return;
+      }
+    }
+    renderTable();
+  }
+
+  // Separate Home / 5 (neutral) / Away winner buttons (clicking active state clears it)
+  function toggleClipWinner(teamSide, explicitId) {
+    const id = explicitId || selectedEventId || (events[0] && events[0].id);
+    const ev = events.find(e => e.id === id);
+    if (!ev || ev.key === 'QTR') return;
+    selectedEventId = ev.id;
+    ev.winner = (ev.winner === teamSide) ? '' : teamSide;
+    saveEvents();
+    updateWinnerButtons();
+    renderTable();
+    const label = ev.winner ? getTeamLabel(ev.winner) : 'Cleared';
+    showToast(`Winner: ${label}`);
+  }
+
+  function updateWinnerButtons() {
+    const home = document.getElementById('homeName').value.trim() || 'Home';
+    const away = document.getElementById('awayName').value.trim() || 'Away';
+    document.getElementById('win-home').textContent = home;
+    document.getElementById('win-away').textContent = away;
+
+    const ev = events.find(e => e.id === selectedEventId);
+    const w = ev ? (ev.winner || '') : '';
+    document.getElementById('win-home').className = 'win-btn' + (w === 'home' ? ' active-home' : '');
+    document.getElementById('win-neutral').className = 'win-btn' + (w === 'neutral' ? ' active-neutral' : '');
+    document.getElementById('win-away').className = 'win-btn' + (w === 'away' ? ' active-away' : '');
   }
 
   function updateClipOffset(id, field, val) {
@@ -930,7 +1464,7 @@
     if (!ev) return;
     const trimmed = val.trim();
     if (trimmed === '') {
-      ev[field] = null; // Revert to category standard
+      ev[field] = null;
     } else {
       const num = parseFloat(trimmed);
       ev[field] = isNaN(num) ? null : Math.max(0, num);
@@ -939,14 +1473,30 @@
     renderTable();
   }
 
-  function previewClip(id) {
+  function resetClipOffsets(id) {
     const ev = events.find(e => e.id === id);
-    if (!ev || !player || !player.seekTo) return;
-    const bounds = getClipBounds(ev);
+    if (!ev) return;
+    ev.customPre = null;
+    ev.customPost = null;
+    saveEvents();
+    renderTable();
+    showToast('Reset clip to category standard');
+  }
+
+  function previewClip(id, switchToReview = true) {
+    const ev = events.find(e => e.id === id);
+    if (!ev) return;
     selectedEventId = id;
-    previewStopTime = bounds.end;
-    player.seekTo(bounds.start, true);
-    player.playVideo();
+    if (switchToReview && padMode !== 'REVIEW') {
+      setMode('REVIEW');
+    }
+    updateWinnerButtons();
+    if (player && player.seekTo) {
+      const bounds = getClipBounds(ev);
+      previewStopTime = ev.key === 'QTR' ? null : bounds.end;
+      player.seekTo(bounds.start, true);
+      player.playVideo();
+    }
     renderTable();
   }
 
@@ -956,14 +1506,6 @@
       ev.note = val;
       saveEvents();
     }
-  }
-
-  function stampDetail(tag) {
-    if (events.length === 0) return;
-    const target = events.find(e => e.id === selectedEventId) || events[0];
-    target.note = target.note ? `${target.note} ${tag}` : tag;
-    saveEvents();
-    renderTable();
   }
 
   function deleteEvent(id) {
@@ -988,63 +1530,122 @@
   }
 
   function saveEvents() {
-    localStorage.setItem('footytag_events_v5', JSON.stringify(events));
+    localStorage.setItem('footytag_events_v9', JSON.stringify(events));
+  }
+
+  function renderStatsBar(filtered) {
+    const statsBar = document.getElementById('statsBar');
+    const playEvents = filtered.filter(e => e.key !== 'QTR');
+    const tagged = playEvents.filter(e => e.compassKey && COMPASS_MAP[e.compassKey]);
+    if (tagged.length === 0) {
+      statsBar.style.display = 'none';
+      return;
+    }
+    const counts = {};
+    tagged.forEach(e => {
+      const c = COMPASS_MAP[e.compassKey];
+      const key = `${e.compassKey} (${c.code})`;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    statsBar.style.display = 'flex';
+    statsBar.innerHTML = `<span style="color:var(--muted);">Compass (${tagged.length}/${playEvents.length}):</span>` +
+      sorted.map(([lbl, cnt]) => {
+        const pct = Math.round((cnt / tagged.length) * 100);
+        return `<span class="stat-pill">${escapeHtml(lbl)}: <strong>${pct}%</strong> (${cnt})</span>`;
+      }).join('');
   }
 
   function renderTable() {
     const home = document.getElementById('homeName').value.trim() || 'Home';
     const away = document.getElementById('awayName').value.trim() || 'Away';
-    document.getElementById('sub-home-1').textContent = home;
-    document.getElementById('sub-home-2').textContent = home;
-    document.getElementById('sub-away-1').textContent = away;
-    document.getElementById('sub-away-2').textContent = away;
+    const filtered = getFilteredEvents();
+    const playCount = filtered.filter(e => e.key !== 'QTR').length;
+    const totalPlayCount = events.filter(e => e.key !== 'QTR').length;
+    document.getElementById('countLabel').textContent = `${playCount}${activeFilter !== 'ALL' ? ' / ' + totalPlayCount : ''}`;
 
-    const normalizedEvents = events.map(ev => {
-      if (ev.key === '8') return Object.assign({}, ev, { eventType: customLabels['8'] || 'Custom 8' });
-      if (ev.key === '2') return Object.assign({}, ev, { eventType: customLabels['2'] || 'Custom 2' });
-      return ev;
-    });
-
-    const filtered = activeFilter === 'ALL'
-      ? normalizedEvents
-      : normalizedEvents.filter(e => e.eventType === activeFilter);
-
-    document.getElementById('countLabel').textContent = `${filtered.length}${activeFilter !== 'ALL' ? ' / ' + normalizedEvents.length : ''}`;
+    renderStatsBar(filtered);
+    updateWinnerButtons();
 
     const tbody = document.getElementById('logBody');
     tbody.innerHTML = '';
 
-    filtered.forEach((ev, idx) => {
+    let runningNum = playCount;
+
+    filtered.forEach((ev) => {
       const tr = document.createElement('tr');
-      if (ev.id === selectedEventId) tr.style.background = 'rgba(245, 158, 11, 0.08)';
-      const clipNum = filtered.length - idx;
+      if (ev.id === selectedEventId) tr.classList.add('selected-row');
+
+      if (ev.key === 'QTR') {
+        tr.classList.add('qtr-break-row');
+        tr.innerHTML = `
+          <td style="color:var(--accent); font-weight:700;">—</td>
+          <td style="font-size:0.72rem; font-weight:700; color:var(--accent);">${ev.quarter}</td>
+          <td style="font-family:monospace; color:var(--accent); font-weight:700;">${formatTime(ev.rawTime)}</td>
+          <td style="font-size:0.7rem; color:var(--muted);">Break</td>
+          <td><span class="badge qtr-end">${escapeHtml(ev.eventType)}</span></td>
+          <td style="color:var(--muted); font-size:0.7rem;">—</td>
+          <td style="color:var(--muted); font-size:0.7rem;">Ends flipped</td>
+          <td>
+            <input type="text" class="note-input" value="${escapeHtml(ev.note)}"
+                   onchange="updateNote(${ev.id}, this.value)" />
+          </td>
+          <td>
+            <div class="row-actions">
+              <button class="icon-btn" title="Jump to siren" onclick="previewClip(${ev.id}, false)">▶</button>
+              <button class="icon-btn" title="Delete" onclick="deleteEvent(${ev.id})">✕</button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+        return;
+      }
+
+      const clipNum = runningNum--;
       const bounds = getClipBounds(ev);
       const hasPreOverride = ev.customPre !== null && ev.customPre !== undefined;
       const hasPostOverride = ev.customPost !== null && ev.customPost !== undefined;
 
+      const comp = ev.compassKey ? COMPASS_MAP[ev.compassKey] : null;
+      const tactical = resolveTacticalDirection(ev);
+      const wSide = ev.winner || '';
+
       tr.innerHTML = `
         <td style="color:var(--muted);">${clipNum}</td>
+        <td style="font-size:0.72rem; font-weight:700; color:var(--muted);">${ev.quarter || 'Q1'}</td>
         <td style="font-family:monospace; color:var(--accent); font-weight:700;">${formatTime(ev.rawTime)}</td>
-        <td style="white-space:nowrap;">
-          <input type="number" class="mini-offset ${hasPreOverride ? 'custom-override' : ''}"
-                 value="${bounds.pre}" min="0" max="60" title="Pre seconds (clear to reset to category default)"
-                 onchange="updateClipOffset(${ev.id}, 'customPre', this.value)" />
-          /
-          <input type="number" class="mini-offset ${hasPostOverride ? 'custom-override' : ''}"
-                 value="${bounds.post}" min="0" max="60" title="Post seconds (clear to reset to category default)"
-                 onchange="updateClipOffset(${ev.id}, 'customPost', this.value)" />
+        <td>
+          <div class="offset-cell">
+            <input type="number" class="mini-offset ${hasPreOverride ? 'custom-override' : ''}"
+                   value="${bounds.pre}" min="0" max="60" title="Clip Pre seconds"
+                   onchange="updateClipOffset(${ev.id}, 'customPre', this.value)" />
+            /
+            <input type="number" class="mini-offset ${hasPostOverride ? 'custom-override' : ''}"
+                   value="${bounds.post}" min="0" max="60" title="Clip Post seconds"
+                   onchange="updateClipOffset(${ev.id}, 'customPost', this.value)" />
+            <span class="std-hint" title="Preset ${bounds.stdPre}/${bounds.stdPost}s (click to reset)" onclick="resetClipOffsets(${ev.id})">${bounds.stdPre}/${bounds.stdPost}s</span>
+          </div>
         </td>
-        <td style="font-family:monospace; white-space:nowrap; font-size:0.78rem; color:var(--muted);">${formatTime(bounds.start)}–${formatTime(bounds.end)}</td>
         <td><span class="badge ${ev.side}">${escapeHtml(ev.eventType)}</span></td>
+        <td>
+          <div class="row-win-group">
+            <button class="row-win-btn ${wSide === 'home' ? 'active-home' : ''}" onclick="toggleClipWinner('home', ${ev.id})">${escapeHtml(home)}</button>
+            <button class="row-win-btn ${wSide === 'neutral' ? 'active-neutral' : ''}" title="50/50 or no winner" onclick="toggleClipWinner('neutral', ${ev.id})">5</button>
+            <button class="row-win-btn ${wSide === 'away' ? 'active-away' : ''}" onclick="toggleClipWinner('away', ${ev.id})">${escapeHtml(away)}</button>
+          </div>
+        </td>
+        <td>
+          ${comp ? `<span class="compass-tag">${ev.compassKey} · ${comp.code}</span><span class="tactical-sub">${escapeHtml(tactical)}</span>` : '<span style="color:var(--muted); font-size:0.72rem;">—</span>'}
+        </td>
         <td>
           <input type="text" class="note-input" value="${escapeHtml(ev.note)}"
                  placeholder="Note..."
-                 onfocus="selectedEventId=${ev.id}"
+                 onfocus="selectedEventId=${ev.id}; updateWinnerButtons();"
                  onchange="updateNote(${ev.id}, this.value)" />
         </td>
         <td>
           <div class="row-actions">
-            <button class="icon-btn" title="Preview slice (${formatTime(bounds.start)}–${formatTime(bounds.end)})" onclick="previewClip(${ev.id})">▶</button>
+            <button class="icon-btn" title="Preview (${formatTime(bounds.start)}–${formatTime(bounds.end)})" onclick="previewClip(${ev.id})">▶</button>
             <button class="icon-btn" title="Delete" onclick="deleteEvent(${ev.id})">✕</button>
           </div>
         </td>
@@ -1058,19 +1659,38 @@
       showToast('No events to export');
       return;
     }
-    const chronological = [...events].reverse();
+    const normalized = getNormalizedEvents();
+    const chronological = [...normalized].reverse();
     const rows = [
-      ['Clip_Index', 'Video_ID', 'Hit_Sec', 'Pre_Sec', 'Post_Sec', 'Start_Sec', 'End_Sec', 'Start_Time', 'End_Time', 'Event_Type', 'Side', 'Team', 'Notes', 'YouTube_DeepLink']
+      [
+        'Clip_Index', 'Video_ID', 'Quarter', 'Left_Of_Screen_Team',
+        'Hit_Sec', 'Pre_Sec', 'Post_Sec', 'Start_Sec', 'End_Sec', 'Start_Time', 'End_Time',
+        'Raw_Key', 'Event_Type', 'Side', 'Team',
+        'Winner_Side', 'Winner_Team',
+        'Compass_Key', 'Compass_Code', 'Screen_Label', 'Resolved_Tactical_Zone',
+        'Notes', 'YouTube_DeepLink'
+      ]
     ];
 
-    chronological.forEach((ev, i) => {
-      const label = (ev.key === '8' || ev.key === '2') ? (customLabels[ev.key] || ev.eventType) : ev.eventType;
+    let playIdx = 0;
+    chronological.forEach((ev) => {
+      const q = ev.quarter || 'Q1';
+      const dir = qtrDirs[q] || 'R';
+      const leftTeam = dir === 'R' ? getTeamLabel('home') : getTeamLabel('away');
       const team = getTeamLabel(ev.side);
+      const wSide = ev.winner || '';
+      const wTeam = wSide ? getTeamLabel(wSide) : '';
       const bounds = getClipBounds(ev);
+      const comp = ev.compassKey ? COMPASS_MAP[ev.compassKey] : null;
+      const resolved = resolveTacticalDirection(ev);
       const deepLink = videoId ? `https://youtu.be/${videoId}?t=${Math.floor(bounds.start)}` : '';
+      const indexVal = ev.key === 'QTR' ? 'QTR' : (++playIdx);
+
       rows.push([
-        i + 1,
+        indexVal,
         videoId,
+        q,
+        `"${leftTeam.replace(/"/g, '""')}"`,
         ev.rawTime,
         bounds.pre,
         bounds.post,
@@ -1078,9 +1698,16 @@
         bounds.end,
         formatTime(bounds.start),
         formatTime(bounds.end),
-        `"${label.replace(/"/g, '""')}"`,
+        ev.key,
+        `"${ev.eventType.replace(/"/g, '""')}"`,
         ev.side,
         `"${team.replace(/"/g, '""')}"`,
+        wSide,
+        `"${wTeam.replace(/"/g, '""')}"`,
+        ev.compassKey || '',
+        comp ? comp.code : '',
+        comp ? `"${comp.label}"` : '',
+        `"${resolved.replace(/"/g, '""')}"`,
         `"${(ev.note || '').replace(/"/g, '""')}"`,
         deepLink
       ]);
@@ -1116,7 +1743,7 @@
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+    window._toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
   }
 
   document.addEventListener('keydown', (e) => {
@@ -1125,7 +1752,19 @@
 
     if (['1','2','3','4','5','6','7','8','9'].includes(e.key)) {
       e.preventDefault();
-      logHotkey(e.key);
+      handleNumpad(e.key);
+    } else if (e.key === '0' && padMode === 'REVIEW') {
+      e.preventDefault();
+      if (selectedEventId) previewClip(selectedEventId, false);
+    } else if (e.key === '-' && padMode === 'REVIEW') {
+      e.preventDefault();
+      toggleClipWinner('home');
+    } else if ((e.key === '*' || e.key.toLowerCase() === 'n') && padMode === 'REVIEW') {
+      e.preventDefault();
+      toggleClipWinner('neutral');
+    } else if (e.key === '+' && padMode === 'REVIEW') {
+      e.preventDefault();
+      toggleClipWinner('away');
     } else if (e.code === 'Space') {
       e.preventDefault();
       togglePlay();
