@@ -670,4 +670,405 @@
       } else if (digit === '9') {
         inputState = { step: 'P1_ZONE', gridType: 'END_RIGHT', type: 'Forward Entry', side: 'Right Goal', time: now };
       } else if (digit === '1') {
-        inputState = { step: 'P1_ZONE', gridType: 'END_LEFT', type: 'Kick
+        inputState = { step: 'P1_ZONE', gridType: 'END_LEFT', type: 'Kick-in', side: 'Left Def', time: now };
+      } else if (digit === '3') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_RIGHT', type: 'Kick-in', side: 'Right Def', time: now };
+      }
+      renderHUD();
+      return;
+    }
+
+    if (currentPass === 2) {
+      const ev = events.find(e => e.id === selectedId);
+      if (!ev) return;
+
+      if (inputState.step === 'P2_COMPASS') {
+        const resolved = resolveDirectionWinner(inputState.outcomeKey);
+        ev.outcomeKey = inputState.outcomeKey;
+        ev.teamWinner = resolved.team;
+        ev.outcomeCategory = 'Clearance';
+        ev.outcomeLabel = `Clearance (${resolved.team} ${resolved.dirLabel})`;
+        ev.exitCompass = COMPASS[digit];
+        saveEvents();
+        advanceToNextEvent();
+        return;
+      }
+
+      if (digit === '4' || digit === '5' || digit === '6') {
+        if (isStoppageType(ev.type)) {
+          if (digit === '5') {
+            ev.outcomeKey = '5';
+            ev.teamWinner = 'Neutral';
+            ev.outcomeCategory = 'Neutral / Stoppage';
+            ev.outcomeLabel = 'Repeat Stoppage / Neutral';
+            ev.exitCompass = '';
+            saveEvents();
+            advanceToNextEvent();
+          } else {
+            inputState = { step: 'P2_COMPASS', outcomeKey: digit };
+            renderHUD();
+          }
+        } else {
+          const resolved = resolveDirectionWinner(digit);
+          ev.outcomeKey = digit;
+          ev.teamWinner = resolved.team;
+          ev.exitCompass = '';
+
+          if (digit === '5') {
+            ev.outcomeCategory = 'Neutral / Stoppage';
+            ev.outcomeLabel = 'Stoppage / Neutral Spoil';
+          } else if (ev.type === 'Forward Entry') {
+            const retained = (ev.entrySide === 'Right Goal' && digit === '6') ||
+                             (ev.entrySide === 'Left Goal' && digit === '4');
+            ev.outcomeCategory = retained ? 'Mark / Retained' : 'Turnover';
+            ev.outcomeLabel = `${ev.outcomeCategory} (${resolved.team} ${resolved.dirLabel})`;
+          } else if (ev.type === 'Kick-in') {
+            const retained = (ev.entrySide === 'Left Def' && digit === '6') ||
+                             (ev.entrySide === 'Right Def' && digit === '4');
+            ev.outcomeCategory = retained ? 'Mark / Retained' : 'Turnover';
+            ev.outcomeLabel = `${ev.outcomeCategory} (${resolved.team} ${resolved.dirLabel})`;
+          }
+          saveEvents();
+          advanceToNextEvent();
+        }
+      }
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
+    let digit = null;
+    if (e.code && e.code.startsWith('Numpad') && e.code.length === 7) {
+      const d = e.code.slice(6);
+      if (d >= '1' && d <= '9') digit = d;
+    } else if (e.key >= '1' && e.key <= '9') {
+      digit = e.key;
+    }
+
+    if (digit) {
+      e.preventDefault();
+      handleNumpadDigit(digit);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      inputState = { step: 'IDLE' };
+      renderHUD();
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      seekRel(-5);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      seekRel(5);
+    } else if (e.key === 'ArrowUp' && currentPass === 2) {
+      e.preventDefault();
+      const ordered = getOrderedEvents();
+      const idx = ordered.findIndex(ev => ev.id === selectedId);
+      if (idx > 0) selectEvent(ordered[idx - 1].id, true);
+    } else if (e.key === 'ArrowDown' && currentPass === 2) {
+      e.preventDefault();
+      const ordered = getOrderedEvents();
+      const idx = ordered.findIndex(ev => ev.id === selectedId);
+      if (idx >= 0 && idx + 1 < ordered.length) selectEvent(ordered[idx + 1].id, true);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+      e.preventDefault();
+      deleteEvent(selectedId);
+    }
+  });
+
+  function renderDiagramSVG(mode) {
+    if (mode === 'GROUND') {
+      return `
+        <svg viewBox="0 0 240 140" width="230" height="134">
+          <ellipse cx="120" cy="70" rx="112" ry="62" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+          <rect x="98" y="48" width="44" height="44" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2"/>
+          <line x1="120" y1="8" x2="120" y2="132" stroke="#94a3b8" stroke-width="1"/>
+          <path d="M 48 16 Q 74 70 48 124" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+          <path d="M 192 16 Q 166 70 192 124" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+          <line x1="14" y1="48" x2="226" y2="48" stroke="#334155" stroke-width="1"/>
+          <line x1="14" y1="92" x2="226" y2="92" stroke="#334155" stroke-width="1"/>
+          <text x="120" y="18" fill="#94a3b8" font-size="8" text-anchor="middle">FAR SIDE</text>
+          <text x="120" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">NEAR SIDE (CAM)</text>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11" text-anchor="middle">
+            <text x="40" y="37">7</text><text x="120" y="37">8</text><text x="200" y="37">9</text>
+            <text x="40" y="74">4</text><text x="120" y="74" fill="#38bdf8">5</text><text x="200" y="74">6</text>
+            <text x="40" y="112">1</text><text x="120" y="112">2</text><text x="200" y="112">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">Whole Ground • 60m Arcs & Lanes</div>
+      `;
+    }
+    if (mode === 'END_LEFT' || mode === 'END_RIGHT') {
+      const isLeft = mode === 'END_LEFT';
+      return `
+        <svg viewBox="0 0 240 140" width="230" height="134">
+          ${isLeft
+            ? `<path d="M 218 14 Q 18 14 18 70 Q 18 126 218 126" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+               <line x1="218" y1="14" x2="218" y2="126" stroke="#334155" stroke-width="1" stroke-dasharray="2,2"/>
+               <line x1="18" y1="58" x2="18" y2="82" stroke="#f59e0b" stroke-width="4"/>
+               <path d="M 78 24 Q 96 70 78 116" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+               <path d="M 148 16 Q 170 70 148 124" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>`
+            : `<path d="M 22 14 Q 222 14 222 70 Q 222 126 22 126" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+               <line x1="22" y1="14" x2="22" y2="126" stroke="#334155" stroke-width="1" stroke-dasharray="2,2"/>
+               <line x1="222" y1="58" x2="222" y2="82" stroke="#f59e0b" stroke-width="4"/>
+               <path d="M 162 24 Q 144 70 162 116" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+               <path d="M 92 16 Q 70 70 92 124" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>`
+          }
+          <line x1="24" y1="48" x2="216" y2="48" stroke="#334155" stroke-width="1"/>
+          <line x1="24" y1="92" x2="216" y2="92" stroke="#334155" stroke-width="1"/>
+          <g fill="#94a3b8" font-size="7" text-anchor="middle">
+            <text x="${isLeft ? 54 : 186}" y="12">0-20m</text>
+            <text x="${isLeft ? 120 : 120}" y="12">20-40m</text>
+            <text x="${isLeft ? 186 : 54}" y="12">40-60m</text>
+          </g>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11" text-anchor="middle">
+            <text x="54" y="37">7</text><text x="120" y="37">8</text><text x="186" y="37">9</text>
+            <text x="54" y="74" fill="#38bdf8">4</text><text x="120" y="74" fill="#38bdf8">5</text><text x="186" y="74" fill="#38bdf8">6</text>
+            <text x="54" y="112">1</text><text x="120" y="112">2</text><text x="186" y="112">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">${isLeft ? 'Left Goal (Gold Bar)' : 'Right Goal (Gold Bar)'} • Far / Corridor / Near</div>
+      `;
+    }
+    if (mode === 'COMPASS') {
+      return `
+        <svg viewBox="0 0 240 140" width="230" height="134">
+          <circle cx="120" cy="70" r="56" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+          <line x1="25" y1="70" x2="215" y2="70" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="3,2"/>
+          <line x1="120" y1="10" x2="120" y2="130" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,2"/>
+          <text x="14" y="73" fill="#f59e0b" font-size="8" font-weight="bold">G</text>
+          <text x="220" y="73" fill="#f59e0b" font-size="8" font-weight="bold">G</text>
+          <text x="120" y="9" fill="#94a3b8" font-size="7" text-anchor="middle">FAR WING</text>
+          <text x="120" y="138" fill="#94a3b8" font-size="7" text-anchor="middle">NEAR WING</text>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11" text-anchor="middle">
+            <text x="82" y="42">7</text><text x="120" y="32">8</text><text x="158" y="42">9</text>
+            <text x="72" y="74" fill="#f59e0b">4</text><text x="120" y="74" fill="#38bdf8">5</text><text x="168" y="74" fill="#f59e0b">6</text>
+            <text x="82" y="106">1</text><text x="120" y="116">2</text><text x="158" y="106">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">Stoppage Exit • 4↔6 Goal Line • 8↔2 Wings</div>
+      `;
+    }
+    return '';
+  }
+
+  function renderHUD() {
+    const banner = document.getElementById('hudBanner');
+    const body = document.getElementById('hudBody');
+    const grid = document.getElementById('keymapContainer');
+    const diag = document.getElementById('diagramContainer');
+
+    if (currentPass === 1) {
+      if (inputState.step === 'P1_ZONE') {
+        const zMap = getZoneMap(inputState.gridType);
+        banner.className = 'hud-banner awaiting';
+        const sideLabel = inputState.side ? ` (${inputState.side})` : '';
+        banner.textContent = `AWAITING ZONE [1–9] for ${inputState.type}${sideLabel} — [Esc] Cancel`;
+        body.className = 'hud-body';
+        diag.style.display = 'flex';
+        diag.innerHTML = renderDiagramSVG(inputState.gridType);
+        grid.innerHTML = ['7','8','9','4','5','6','1','2','3'].map(k =>
+          `<div class="key-card" onclick="handleNumpadDigit('${k}')"><span>${zMap[k]}</span><span class="kbd">${k}</span></div>`
+        ).join('');
+      } else {
+        banner.className = 'hud-banner';
+        banner.textContent = 'PASS 1: Event & Location Logging (Newest First)';
+        body.className = 'hud-body';
+        diag.style.display = 'flex';
+        diag.innerHTML = renderDiagramSVG('GROUND');
+        grid.innerHTML = `
+          <div class="key-card" onclick="handleNumpadDigit('7')"><span>Fwd Entry (Left)</span><span class="kbd">7 + Zone</span></div>
+          <div class="key-card"><span>—</span><span class="kbd">8</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('9')"><span>Fwd Entry (Right)</span><span class="kbd">9 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('4')"><span>Ball Up</span><span class="kbd">4 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('5')"><span>Centre Bounce</span><span class="kbd">5</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('6')"><span>Boundary Throw-in</span><span class="kbd">6 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('1')"><span>Kick-in (Left)</span><span class="kbd">1 + Zone</span></div>
+          <div class="key-card"><span>—</span><span class="kbd">2</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('3')"><span>Kick-in (Right)</span><span class="kbd">3 + Zone</span></div>
+        `;
+      }
+    } else {
+      const ev = events.find(e => e.id === selectedId);
+      const t4 = resolveDirectionWinner('4').team;
+      const t6 = resolveDirectionWinner('6').team;
+
+      if (!ev) {
+        banner.className = 'hud-banner';
+        banner.textContent = 'PASS 2: No event selected (log events in Pass 1 first)';
+        body.className = 'hud-body no-diagram';
+        diag.style.display = 'none';
+        grid.innerHTML = '';
+        return;
+      }
+
+      if (inputState.step === 'P2_COMPASS') {
+        banner.className = 'hud-banner awaiting';
+        banner.textContent = `STOPPAGE EXIT COMPASS [1–9] — Clearance direction ([Esc] Cancel)`;
+        body.className = 'hud-body';
+        diag.style.display = 'flex';
+        diag.innerHTML = renderDiagramSVG('COMPASS');
+        grid.innerHTML = ['7','8','9','4','5','6','1','2','3'].map(k =>
+          `<div class="key-card" onclick="handleNumpadDigit('${k}')"><span>${COMPASS[k]}</span><span class="kbd">${k}</span></div>`
+        ).join('');
+      } else {
+        banner.className = 'hud-banner';
+        const needsCompass = isStoppageType(ev.type) ? ' (+ Compass)' : ' (1-Tap)';
+        banner.textContent = `PASS 2 [${formatTime(ev.time)} ${ev.type}]: Direction of Winning Team${needsCompass}`;
+        body.className = 'hud-body no-diagram';
+        diag.style.display = 'none';
+
+        let label4 = `← Left (${t4})`;
+        let label6 = `Right → (${t6})`;
+
+        if (ev.type === 'Forward Entry') {
+          label4 = ev.entrySide === 'Left Goal' ? `← Mark (${t4})` : `← Turnover (${t4})`;
+          label6 = ev.entrySide === 'Right Goal' ? `Right → Mark (${t6})` : `Right → Turnover (${t6})`;
+        } else if (ev.type === 'Kick-in') {
+          label4 = ev.entrySide === 'Right Def' ? `← Retained (${t4})` : `← Turnover (${t4})`;
+          label6 = ev.entrySide === 'Left Def' ? `Right → Retained (${t6})` : `Right → Turnover (${t6})`;
+        } else {
+          label4 = `← Clearance (${t4})`;
+          label6 = `Right → Clearance (${t6})`;
+        }
+
+        grid.innerHTML = `
+          <div class="key-card" onclick="handleNumpadDigit('4')"><span>${label4}</span><span class="kbd">4</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('5')"><span>Neutral / Stoppage</span><span class="kbd">5</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('6')"><span>${label6}</span><span class="kbd">6</span></div>
+        `;
+      }
+    }
+  }
+
+  function deleteEvent(id) {
+    events = events.filter(e => e.id !== id);
+    if (selectedId === id) {
+      const ordered = getOrderedEvents();
+      selectedId = ordered[0] ? ordered[0].id : null;
+    }
+    saveEvents();
+    updateSelectedTimingUI();
+    renderEvents();
+    renderHUD();
+  }
+
+  function clearEvents() {
+    if (!confirm('Clear all tagged events?')) return;
+    events = [];
+    selectedId = null;
+    saveEvents();
+    updateSelectedTimingUI();
+    renderEvents();
+    renderHUD();
+  }
+
+  function getGroupKey(ev) {
+    if (sortMode === 'group_type') return ev.type || 'Other';
+    if (sortMode === 'group_quarter') return ev.quarter || 'Q1';
+    if (sortMode === 'group_outcome') return ev.outcomeCategory || 'Awaiting Pass 2';
+    return null;
+  }
+
+  function renderEvents() {
+    const list = document.getElementById('logList');
+    document.getElementById('countLabel').textContent = events.length;
+
+    const ordered = getOrderedEvents();
+    let lastGroup = null;
+
+    list.innerHTML = ordered.map(ev => {
+      const grp = getGroupKey(ev);
+      let dividerHtml = '';
+      if (grp && grp !== lastGroup) {
+        lastGroup = grp;
+        dividerHtml = `<div class="group-divider">${grp}</div>`;
+      }
+
+      const isSelected = ev.id === selectedId;
+      const statusClass = ev.outcomeLabel ? 'resolved' : 'pending';
+      const badgeClass = ev.teamWinner === 'Home' ? 'home' : (ev.teamWinner === 'Away' ? 'away' : 'neutral');
+      const locText = [ev.entrySide, ev.zone].filter(Boolean).join(' • ');
+      const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+      const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
+      const post = ev.postSec !== undefined ? ev.postSec : def.post;
+      const clipStart = Math.max(0, ev.time - pre);
+      const clipEnd = ev.time + post;
+
+      const outText = ev.outcomeLabel
+        ? `${ev.outcomeLabel}${ev.exitCompass ? ' → ' + ev.exitCompass : ''}`
+        : 'Awaiting Pass 2';
+
+      return `
+        ${dividerHtml}
+        <div class="event-row ${statusClass} ${isSelected ? 'selected' : ''}" onclick="selectEvent('${ev.id}', true)">
+          <div>
+            <div class="ts">${ev.quarter || 'Q1'} ${formatTime(ev.time)}</div>
+            <div class="clip-span">-${pre}s / +${post}s</div>
+          </div>
+          <div class="meta">
+            <div class="title-line">${ev.type || 'Event'} ${locText ? `<span style="color:var(--muted);font-weight:400;">(${locText})</span>` : ''}</div>
+            <div class="sub-line">${outText} • Clip ${formatTime(clipStart)}–${formatTime(clipEnd)}</div>
+          </div>
+          <div>
+            ${ev.outcomeLabel ? `<span class="badge ${badgeClass}">${ev.teamWinner}</span>` : `<span class="badge">P1</span>`}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function exportCSV() {
+    const headers = [
+      'Quarter', 'Timestamp', 'Seconds', 'Pre_Sec', 'Post_Sec',
+      'Clip_Start_Sec', 'Clip_End_Sec', 'Event_Type', 'Entry_Side',
+      'Zone', 'Outcome_Key', 'Team_Winner', 'Outcome_Category', 'Outcome_Detail', 'Exit_Compass'
+    ];
+    const ordered = getOrderedEvents();
+    const rows = ordered.map(e => {
+      const def = categoryWindows[e.type] || { pre: 3, post: 7 };
+      const pre = e.preSec !== undefined ? e.preSec : def.pre;
+      const post = e.postSec !== undefined ? e.postSec : def.post;
+      const start = Math.max(0, Number((e.time - pre).toFixed(1)));
+      const end = Number((e.time + post).toFixed(1));
+      return [
+        e.quarter || '',
+        formatTime(e.time),
+        e.time,
+        pre,
+        post,
+        start,
+        end,
+        `"${e.type || ''}"`,
+        `"${e.entrySide || ''}"`,
+        `"${e.zone || ''}"`,
+        e.outcomeKey || '',
+        `"${e.teamWinner || ''}"`,
+        `"${e.outcomeCategory || ''}"`,
+        `"${e.outcomeLabel || ''}"`,
+        `"${e.exitCompass || ''}"`
+      ].join(',');
+    });
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `footytag_${document.getElementById('quarterSelect').value}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  loadPresetInputs();
+  updateSelectedTimingUI();
+  renderHUD();
+  renderEvents();
+</script>
+<script src="https://www.youtube.com/iframe_api" async></script>
+</body>
+</html>
