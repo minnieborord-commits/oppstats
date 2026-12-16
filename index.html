@@ -372,15 +372,15 @@
       top: 0;
       background: var(--panel);
       text-align: left;
-      padding: 8px 10px;
-      font-size: 0.74rem;
+      padding: 8px 8px;
+      font-size: 0.72rem;
       text-transform: uppercase;
       color: var(--muted);
       border-bottom: 1px solid var(--border);
       z-index: 2;
     }
     td {
-      padding: 7px 10px;
+      padding: 6px 8px;
       border-bottom: 1px solid var(--border);
       vertical-align: middle;
     }
@@ -397,6 +397,22 @@
     .badge.away { background: rgba(244,63,94,0.2); color: #fda4af; }
     .badge.neutral { background: rgba(16,185,129,0.2); color: #6ee7b7; }
     .badge.custom { background: rgba(168,85,247,0.2); color: #d8b4fe; }
+
+    .mini-offset {
+      width: 38px;
+      padding: 2px 3px;
+      font-size: 0.75rem;
+      text-align: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 4px;
+    }
+    .mini-offset.custom-override {
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 700;
+    }
 
     .note-input {
       width: 100%;
@@ -441,7 +457,7 @@
     .toast.show { opacity: 1; }
   </style>
 </head>
-<body>
+<body tabindex="-1">
 
 <header>
   <div class="brand">FootyTag <span>9-Key Numpad</span></div>
@@ -481,8 +497,8 @@
 
     <div class="numpad-wrap">
       <div class="numpad-header">
-        <span><strong>Full 9-Key Numpad</strong> (8 & 2 are editable Flex slots)</span>
-        <span><strong>Z</strong> = Undo Last</span>
+        <span><strong>Category Standards</strong> (Adjust Pre/Post anytime — updates all clips in category)</span>
+        <span><strong>Z</strong> = Undo</span>
       </div>
       <div class="numpad-grid">
         <!-- Row 7 8 9 -->
@@ -577,4 +593,556 @@
         </div>
 
         <div class="key-card away" id="btn-3">
-          <div class="key-hit" onclick="log
+          <div class="key-hit" onclick="logHotkey('3')">
+            <div class="key-top"><span class="key-num">3</span><span class="key-sub" id="sub-away-2">Away</span></div>
+            <div class="key-label">Kick In Away</div>
+          </div>
+          <div class="key-buffers">
+            <span>Pre</span><input type="number" id="pre-3" min="0" max="60" onchange="saveBuffers()" />s
+            <span>Post</span><input type="number" id="post-3" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Right: Event Log & Pass 2 Drill-Down -->
+  <section class="right-col">
+    <div class="log-toolbar">
+      <div class="log-top-actions">
+        <strong style="font-size:0.9rem;">Logged Clips (<span id="countLabel">0</span>)</strong>
+        <div style="display:flex; gap:6px;">
+          <button onclick="undoLast()">Undo (Z)</button>
+          <button onclick="clearAll()">Clear</button>
+          <button class="success" onclick="exportCSV()">Export CSV</button>
+        </div>
+      </div>
+
+      <!-- Pass 2 Filter Pills -->
+      <div class="filter-pills" id="filterPills"></div>
+
+      <!-- Optional Pass 2 Quick Stamp Chips -->
+      <div class="detail-chips">
+        <span>Stamp active/top note:</span>
+        <button class="chip" onclick="stampDetail('Left')">Left</button>
+        <button class="chip" onclick="stampDetail('Corridor')">Corridor</button>
+        <button class="chip" onclick="stampDetail('Right')">Right</button>
+        <button class="chip" onclick="stampDetail('Long')">Long</button>
+        <button class="chip" onclick="stampDetail('Short')">Short</button>
+        <button class="chip" onclick="stampDetail('Goal')">Goal</button>
+        <button class="chip" onclick="stampDetail('Behind')">Behind</button>
+        <button class="chip" onclick="stampDetail('Clearance')">Clearance</button>
+        <button class="chip" onclick="stampDetail('Turnover')">Turnover</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Hit</th>
+            <th>Pre / Post</th>
+            <th>Window</th>
+            <th>Event</th>
+            <th>Notes</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  let player = null;
+  let apiReady = false;
+  let pendingVideoId = null;
+  let videoId = '';
+  let events = JSON.parse(localStorage.getItem('footytag_events_v5') || '[]');
+  let activeFilter = 'ALL';
+  let previewStopTime = null;
+  let selectedEventId = null;
+
+  const DEFAULT_BUFFERS = {
+    '7': { pre: 6, post: 5 }, // Shot Home
+    '8': { pre: 4, post: 6 }, // Custom 8
+    '9': { pre: 6, post: 5 }, // Shot Away
+    '4': { pre: 3, post: 8 }, // Centre Bounce
+    '5': { pre: 3, post: 8 }, // Ball Up
+    '6': { pre: 3, post: 8 }, // Throw In
+    '1': { pre: 3, post: 8 }, // Kick In Home
+    '2': { pre: 4, post: 6 }, // Custom 2
+    '3': { pre: 3, post: 8 }  // Kick In Away
+  };
+
+  let buffers = Object.assign({}, DEFAULT_BUFFERS, JSON.parse(localStorage.getItem('footytag_buffers_v2') || '{}'));
+  let customLabels = Object.assign({ '8': 'Custom 8', '2': 'Custom 2' }, JSON.parse(localStorage.getItem('footytag_custom_labels_v1') || '{}'));
+
+  function getKeySpec(key) {
+    const map = {
+      '7': { type: 'Shot Home', side: 'home' },
+      '8': { type: customLabels['8'] || 'Custom 8', side: 'custom' },
+      '9': { type: 'Shot Away', side: 'away' },
+      '4': { type: 'Centre Bounce', side: 'neutral' },
+      '5': { type: 'Ball Up', side: 'neutral' },
+      '6': { type: 'Throw In', side: 'neutral' },
+      '1': { type: 'Kick In Home', side: 'home' },
+      '2': { type: customLabels['2'] || 'Custom 2', side: 'custom' },
+      '3': { type: 'Kick In Away', side: 'away' }
+    };
+    return map[key];
+  }
+
+  // Compute start/end dynamically from rawTime + category standard (or individual clip override)
+  function getClipBounds(ev) {
+    const catBuf = buffers[ev.key] || { pre: 4, post: 6 };
+    const pre = (ev.customPre !== undefined && ev.customPre !== null && ev.customPre !== '') ? Number(ev.customPre) : catBuf.pre;
+    const post = (ev.customPost !== undefined && ev.customPost !== null && ev.customPost !== '') ? Number(ev.customPost) : catBuf.post;
+    const raw = ev.rawTime !== undefined ? ev.rawTime : 0;
+    const start = Math.max(0, Math.round((raw - pre) * 10) / 10);
+    const end = Math.round((raw + post) * 10) / 10;
+    return { pre, post, start, end };
+  }
+
+  function initConfigUI() {
+    ['7','8','9','4','5','6','1','2','3'].forEach(k => {
+      const preEl = document.getElementById('pre-' + k);
+      const postEl = document.getElementById('post-' + k);
+      if (preEl && buffers[k]) preEl.value = buffers[k].pre;
+      if (postEl && buffers[k]) postEl.value = buffers[k].post;
+    });
+    document.getElementById('label-8').value = customLabels['8'] || 'Custom 8';
+    document.getElementById('label-2').value = customLabels['2'] || 'Custom 2';
+    renderFilterPills();
+  }
+
+  function saveBuffers() {
+    ['7','8','9','4','5','6','1','2','3'].forEach(k => {
+      const preVal = parseFloat(document.getElementById('pre-' + k).value);
+      const postVal = parseFloat(document.getElementById('post-' + k).value);
+      buffers[k] = {
+        pre: isNaN(preVal) ? 0 : preVal,
+        post: isNaN(postVal) ? 5 : postVal
+      };
+    });
+    localStorage.setItem('footytag_buffers_v2', JSON.stringify(buffers));
+    renderTable();
+    showToast('Updated category buffer standard');
+  }
+
+  function saveCustomLabels() {
+    customLabels['8'] = document.getElementById('label-8').value.trim() || 'Custom 8';
+    customLabels['2'] = document.getElementById('label-2').value.trim() || 'Custom 2';
+    localStorage.setItem('footytag_custom_labels_v1', JSON.stringify(customLabels));
+    renderFilterPills();
+    renderTable();
+  }
+
+  function renderFilterPills() {
+    const c8 = customLabels['8'] || 'Custom 8';
+    const c2 = customLabels['2'] || 'Custom 2';
+    const categories = ['ALL', 'Shot Home', 'Shot Away', 'Kick In Home', 'Kick In Away', 'Centre Bounce', 'Ball Up', 'Throw In', c8, c2];
+    const container = document.getElementById('filterPills');
+    container.innerHTML = '';
+    categories.forEach(cat => {
+      const btn = document.createElement('button');
+      btn.className = 'pill' + (activeFilter === cat ? ' active' : '');
+      btn.textContent = cat === 'ALL' ? 'All' : cat;
+      btn.onclick = () => {
+        activeFilter = cat;
+        renderFilterPills();
+        renderTable();
+      };
+      container.appendChild(btn);
+    });
+  }
+
+  function extractVideoId(input) {
+    const trimmed = (input || '').trim();
+    if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+    const match = trimmed.match(/(?:v=|\/embed\/|youtu\.be\/|\/shorts\/|\/live\/)([a-zA-Z0-9_-]{11})/);
+    return match ? match[1] : null;
+  }
+
+  // Pull keyboard focus out of the YouTube iframe so hotkeys always fire immediately
+  function reclaimFocus() {
+    if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+      document.activeElement.blur();
+      document.body.focus();
+    }
+  }
+
+  (function loadYTScript() {
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.onerror = () => {
+      document.getElementById('videoStatus').innerHTML = 'YouTube API blocked by network/extension. Try disabling ad-blockers.';
+    };
+    document.head.appendChild(tag);
+  })();
+
+  window.onYouTubeIframeAPIReady = function() {
+    apiReady = true;
+    if (pendingVideoId) {
+      createOrLoadPlayer(pendingVideoId);
+      pendingVideoId = null;
+    }
+  };
+
+  function createOrLoadPlayer(id) {
+    const statusEl = document.getElementById('videoStatus');
+    if (statusEl) statusEl.style.display = 'none';
+
+    if (player && typeof player.loadVideoById === 'function') {
+      player.loadVideoById(id);
+      setTimeout(() => {
+        if (player.setPlaybackRate) player.setPlaybackRate(1.5);
+        reclaimFocus();
+      }, 900);
+      return;
+    }
+
+    player = new YT.Player('player', {
+      height: '100%',
+      width: '100%',
+      videoId: id,
+      playerVars: {
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        origin: window.location.origin
+      },
+      events: {
+        onReady: (e) => {
+          e.target.setPlaybackRate(1.5);
+          reclaimFocus();
+          setInterval(tick, 200);
+        },
+        onStateChange: () => {
+          reclaimFocus();
+        },
+        onError: (e) => {
+          showToast('YouTube Player Error Code: ' + e.data);
+        }
+      }
+    });
+  }
+
+  function loadVideo() {
+    const raw = document.getElementById('ytUrl').value;
+    const id = extractVideoId(raw);
+    if (!id) {
+      showToast('Could not find a valid 11-character YouTube Video ID in that link');
+      return;
+    }
+    videoId = id;
+    document.getElementById('ytUrl').blur();
+    showToast('Loading video ' + id + '...');
+
+    if (apiReady && window.YT && window.YT.Player) {
+      createOrLoadPlayer(id);
+    } else {
+      pendingVideoId = id;
+      document.getElementById('videoStatus').textContent = 'Connecting to YouTube player...';
+    }
+  }
+
+  function tick() {
+    reclaimFocus();
+    if (!player || typeof player.getCurrentTime !== 'function') return;
+    const now = player.getCurrentTime() || 0;
+    document.getElementById('clock').textContent = formatTime(now);
+
+    if (previewStopTime !== null && now >= previewStopTime) {
+      player.pauseVideo();
+      previewStopTime = null;
+    }
+  }
+
+  function togglePlay() {
+    reclaimFocus();
+    if (!player || typeof player.getPlayerState !== 'function') return;
+    previewStopTime = null;
+    const state = player.getPlayerState();
+    state === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
+  }
+
+  function seekRel(delta) {
+    reclaimFocus();
+    if (!player || typeof player.getCurrentTime !== 'function') return;
+    previewStopTime = null;
+    player.seekTo(Math.max(0, player.getCurrentTime() + delta), true);
+  }
+
+  function setSpeed(rate, btn) {
+    reclaimFocus();
+    if (player && player.setPlaybackRate) player.setPlaybackRate(rate);
+    document.querySelectorAll('#speedBtns button').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+  }
+
+  function getTeamLabel(side) {
+    const home = document.getElementById('homeName').value.trim() || 'Home';
+    const away = document.getElementById('awayName').value.trim() || 'Away';
+    if (side === 'home') return home;
+    if (side === 'away') return away;
+    if (side === 'custom') return 'Flex';
+    return 'Neutral';
+  }
+
+  function logHotkey(key) {
+    const spec = getKeySpec(key);
+    if (!spec) return;
+
+    const btn = document.getElementById('btn-' + key);
+    if (btn) {
+      btn.classList.add('flash');
+      setTimeout(() => btn.classList.remove('flash'), 140);
+    }
+
+    const now = (player && typeof player.getCurrentTime === 'function') ? player.getCurrentTime() : 0;
+
+    const ev = {
+      id: Date.now() + Math.random(),
+      key,
+      rawTime: Math.round(now * 10) / 10,
+      customPre: null,
+      customPost: null,
+      eventType: spec.type,
+      side: spec.side,
+      note: ''
+    };
+
+    events.unshift(ev);
+    selectedEventId = ev.id;
+    saveEvents();
+    renderTable();
+    const bounds = getClipBounds(ev);
+    showToast(`Logged ${spec.type} @ ${formatTime(ev.rawTime)} (${formatTime(bounds.start)}–${formatTime(bounds.end)})`);
+  }
+
+  function updateClipOffset(id, field, val) {
+    const ev = events.find(e => e.id === id);
+    if (!ev) return;
+    const trimmed = val.trim();
+    if (trimmed === '') {
+      ev[field] = null; // Revert to category standard
+    } else {
+      const num = parseFloat(trimmed);
+      ev[field] = isNaN(num) ? null : Math.max(0, num);
+    }
+    saveEvents();
+    renderTable();
+  }
+
+  function previewClip(id) {
+    const ev = events.find(e => e.id === id);
+    if (!ev || !player || !player.seekTo) return;
+    const bounds = getClipBounds(ev);
+    selectedEventId = id;
+    previewStopTime = bounds.end;
+    player.seekTo(bounds.start, true);
+    player.playVideo();
+    renderTable();
+  }
+
+  function updateNote(id, val) {
+    const ev = events.find(e => e.id === id);
+    if (ev) {
+      ev.note = val;
+      saveEvents();
+    }
+  }
+
+  function stampDetail(tag) {
+    if (events.length === 0) return;
+    const target = events.find(e => e.id === selectedEventId) || events[0];
+    target.note = target.note ? `${target.note} ${tag}` : tag;
+    saveEvents();
+    renderTable();
+  }
+
+  function deleteEvent(id) {
+    events = events.filter(e => e.id !== id);
+    saveEvents();
+    renderTable();
+  }
+
+  function undoLast() {
+    if (events.length === 0) return;
+    const removed = events.shift();
+    saveEvents();
+    renderTable();
+    showToast(`Undid: ${removed.eventType}`);
+  }
+
+  function clearAll() {
+    if (!confirm('Clear all logged clips?')) return;
+    events = [];
+    saveEvents();
+    renderTable();
+  }
+
+  function saveEvents() {
+    localStorage.setItem('footytag_events_v5', JSON.stringify(events));
+  }
+
+  function renderTable() {
+    const home = document.getElementById('homeName').value.trim() || 'Home';
+    const away = document.getElementById('awayName').value.trim() || 'Away';
+    document.getElementById('sub-home-1').textContent = home;
+    document.getElementById('sub-home-2').textContent = home;
+    document.getElementById('sub-away-1').textContent = away;
+    document.getElementById('sub-away-2').textContent = away;
+
+    const normalizedEvents = events.map(ev => {
+      if (ev.key === '8') return Object.assign({}, ev, { eventType: customLabels['8'] || 'Custom 8' });
+      if (ev.key === '2') return Object.assign({}, ev, { eventType: customLabels['2'] || 'Custom 2' });
+      return ev;
+    });
+
+    const filtered = activeFilter === 'ALL'
+      ? normalizedEvents
+      : normalizedEvents.filter(e => e.eventType === activeFilter);
+
+    document.getElementById('countLabel').textContent = `${filtered.length}${activeFilter !== 'ALL' ? ' / ' + normalizedEvents.length : ''}`;
+
+    const tbody = document.getElementById('logBody');
+    tbody.innerHTML = '';
+
+    filtered.forEach((ev, idx) => {
+      const tr = document.createElement('tr');
+      if (ev.id === selectedEventId) tr.style.background = 'rgba(245, 158, 11, 0.08)';
+      const clipNum = filtered.length - idx;
+      const bounds = getClipBounds(ev);
+      const hasPreOverride = ev.customPre !== null && ev.customPre !== undefined;
+      const hasPostOverride = ev.customPost !== null && ev.customPost !== undefined;
+
+      tr.innerHTML = `
+        <td style="color:var(--muted);">${clipNum}</td>
+        <td style="font-family:monospace; color:var(--accent); font-weight:700;">${formatTime(ev.rawTime)}</td>
+        <td style="white-space:nowrap;">
+          <input type="number" class="mini-offset ${hasPreOverride ? 'custom-override' : ''}"
+                 value="${bounds.pre}" min="0" max="60" title="Pre seconds (clear to reset to category default)"
+                 onchange="updateClipOffset(${ev.id}, 'customPre', this.value)" />
+          /
+          <input type="number" class="mini-offset ${hasPostOverride ? 'custom-override' : ''}"
+                 value="${bounds.post}" min="0" max="60" title="Post seconds (clear to reset to category default)"
+                 onchange="updateClipOffset(${ev.id}, 'customPost', this.value)" />
+        </td>
+        <td style="font-family:monospace; white-space:nowrap; font-size:0.78rem; color:var(--muted);">${formatTime(bounds.start)}–${formatTime(bounds.end)}</td>
+        <td><span class="badge ${ev.side}">${escapeHtml(ev.eventType)}</span></td>
+        <td>
+          <input type="text" class="note-input" value="${escapeHtml(ev.note)}"
+                 placeholder="Note..."
+                 onfocus="selectedEventId=${ev.id}"
+                 onchange="updateNote(${ev.id}, this.value)" />
+        </td>
+        <td>
+          <div class="row-actions">
+            <button class="icon-btn" title="Preview slice (${formatTime(bounds.start)}–${formatTime(bounds.end)})" onclick="previewClip(${ev.id})">▶</button>
+            <button class="icon-btn" title="Delete" onclick="deleteEvent(${ev.id})">✕</button>
+          </div>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function exportCSV() {
+    if (events.length === 0) {
+      showToast('No events to export');
+      return;
+    }
+    const chronological = [...events].reverse();
+    const rows = [
+      ['Clip_Index', 'Video_ID', 'Hit_Sec', 'Pre_Sec', 'Post_Sec', 'Start_Sec', 'End_Sec', 'Start_Time', 'End_Time', 'Event_Type', 'Side', 'Team', 'Notes', 'YouTube_DeepLink']
+    ];
+
+    chronological.forEach((ev, i) => {
+      const label = (ev.key === '8' || ev.key === '2') ? (customLabels[ev.key] || ev.eventType) : ev.eventType;
+      const team = getTeamLabel(ev.side);
+      const bounds = getClipBounds(ev);
+      const deepLink = videoId ? `https://youtu.be/${videoId}?t=${Math.floor(bounds.start)}` : '';
+      rows.push([
+        i + 1,
+        videoId,
+        ev.rawTime,
+        bounds.pre,
+        bounds.post,
+        bounds.start,
+        bounds.end,
+        formatTime(bounds.start),
+        formatTime(bounds.end),
+        `"${label.replace(/"/g, '""')}"`,
+        ev.side,
+        `"${team.replace(/"/g, '""')}"`,
+        `"${(ev.note || '').replace(/"/g, '""')}"`,
+        deepLink
+      ]);
+    });
+
+    const csv = rows.map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `footytag_${videoId || 'match'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    if (hrs > 0) {
+      return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function escapeHtml(str) {
+    return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const tag = document.activeElement ? document.activeElement.tagName : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+    if (['1','2','3','4','5','6','7','8','9'].includes(e.key)) {
+      e.preventDefault();
+      logHotkey(e.key);
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      seekRel(-3);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      seekRel(3);
+    } else if (e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      undoLast();
+    }
+  });
+
+  initConfigUI();
+  renderTable();
+</script>
+</body>
+</html>
