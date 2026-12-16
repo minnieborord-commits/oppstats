@@ -38,7 +38,7 @@
   }
   .brand { font-weight: 800; font-size: 1.05rem; letter-spacing: 0.4px; color: var(--accent); }
   .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  input[type="text"], select {
+  input[type="text"], input[type="number"], select {
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--border);
@@ -46,14 +46,15 @@
     padding: 6px 10px;
     font-size: 0.85rem;
   }
-  input[type="text"] { width: 230px; }
+  input[type="text"] { width: 220px; }
+  input[type="number"] { width: 56px; padding: 4px 6px; text-align: center; }
   button {
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 0.85rem;
+    padding: 6px 11px;
+    font-size: 0.84rem;
     font-weight: 600;
     cursor: pointer;
   }
@@ -62,6 +63,7 @@
   button.active-pass1 { background: var(--green); color: #052e16; border-color: var(--green); }
   button.active-pass2 { background: var(--amber); color: #451a03; border-color: var(--amber); }
   button.danger { border-color: var(--red); color: var(--red); }
+  button.mini { padding: 3px 7px; font-size: 0.76rem; }
   .main {
     display: grid;
     grid-template-columns: 1.45fr 1fr;
@@ -90,7 +92,7 @@
     font-size: 0.9rem;
   }
   #player { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .transport-bar {
+  .transport-bar, .timing-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -102,6 +104,7 @@
     gap: 8px;
     flex-wrap: wrap;
   }
+  .timing-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .hud {
     background: var(--panel);
     border: 1px solid var(--border);
@@ -109,7 +112,7 @@
     padding: 12px;
   }
   .hud-banner {
-    font-size: 0.98rem;
+    font-size: 0.96rem;
     font-weight: 700;
     padding: 8px 12px;
     border-radius: 6px;
@@ -168,18 +171,19 @@
     border-radius: 6px;
     padding: 8px 10px;
     display: grid;
-    grid-template-columns: 68px 1fr auto;
+    grid-template-columns: 74px 1fr auto;
     align-items: center;
     gap: 8px;
-    font-size: 0.84rem;
+    font-size: 0.83rem;
     cursor: pointer;
   }
   .event-row.selected { border-color: var(--amber); background: #27201c; }
   .event-row.pending { border-left: 3px solid var(--muted); }
   .event-row.resolved { border-left: 3px solid var(--green); }
   .ts { font-family: monospace; color: var(--accent); font-weight: 700; }
+  .clip-span { font-family: monospace; font-size: 0.72rem; color: var(--muted); }
   .title-line { font-weight: 700; }
-  .sub-line { font-size: 0.76rem; color: var(--muted); }
+  .sub-line { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
   .badge {
     font-size: 0.72rem;
     padding: 2px 6px;
@@ -239,6 +243,31 @@
       </div>
     </div>
 
+    <div class="timing-bar">
+      <div class="timing-group">
+        <span style="font-weight:700;color:var(--accent);">Category Defaults (s):</span>
+        <select id="presetCategory" onchange="loadPresetInputs()">
+          <option value="Centre Bounce">Centre Bounce</option>
+          <option value="Ball Up">Ball Up</option>
+          <option value="Boundary Throw-in">Boundary Throw-in</option>
+          <option value="Forward Entry">Forward Entry</option>
+          <option value="Kick-in">Kick-in</option>
+        </select>
+        <label>Pre <input type="number" id="presetPre" min="0" max="30" step="1" onchange="savePresetInputs()"></label>
+        <label>Post <input type="number" id="presetPost" min="0" max="30" step="1" onchange="savePresetInputs()"></label>
+      </div>
+      <div class="timing-group" id="eventTweakBox">
+        <span style="font-weight:700;color:var(--amber);">Selected Clip:</span>
+        <button class="mini" onclick="tweakSelected('pre', -1)">Pre -1s</button>
+        <span id="selPreVal" style="font-family:monospace;">-</span>
+        <button class="mini" onclick="tweakSelected('pre', 1)">+1s</button>
+        <span style="color:var(--border);">|</span>
+        <button class="mini" onclick="tweakSelected('post', -1)">Post -1s</button>
+        <span id="selPostVal" style="font-family:monospace;">-</span>
+        <button class="mini" onclick="tweakSelected('post', 1)">+1s</button>
+      </div>
+    </div>
+
     <div class="hud">
       <div id="hudBanner" class="hud-banner">PASS 1 READY — Tap Numpad to log event</div>
       <div id="keymapContainer" class="keymap-grid"></div>
@@ -263,6 +292,22 @@
   let events = [];
   let selectedId = null;
   let inputState = { step: 'IDLE' };
+
+  const DEFAULT_WINDOWS = {
+    'Centre Bounce':     { pre: 3, post: 8 },
+    'Ball Up':           { pre: 3, post: 7 },
+    'Boundary Throw-in': { pre: 3, post: 7 },
+    'Forward Entry':     { pre: 4, post: 8 },
+    'Kick-in':           { pre: 3, post: 9 }
+  };
+
+  let categoryWindows = { ...DEFAULT_WINDOWS };
+  try {
+    const savedWin = JSON.parse(localStorage.getItem('footytag_windows_v1') || 'null');
+    if (savedWin && typeof savedWin === 'object') {
+      categoryWindows = { ...DEFAULT_WINDOWS, ...savedWin };
+    }
+  } catch (e) {}
 
   try {
     const raw = JSON.parse(localStorage.getItem('footytag_events_v2') || '[]');
@@ -341,6 +386,57 @@
     renderEvents();
   }
 
+  function loadPresetInputs() {
+    const cat = document.getElementById('presetCategory').value;
+    const win = categoryWindows[cat] || { pre: 3, post: 7 };
+    document.getElementById('presetPre').value = win.pre;
+    document.getElementById('presetPost').value = win.post;
+  }
+
+  function savePresetInputs() {
+    const cat = document.getElementById('presetCategory').value;
+    const pre = Math.max(0, Number(document.getElementById('presetPre').value) || 0);
+    const post = Math.max(0, Number(document.getElementById('presetPost').value) || 0);
+    categoryWindows[cat] = { pre, post };
+    try { localStorage.setItem('footytag_windows_v1', JSON.stringify(categoryWindows)); } catch (e) {}
+  }
+
+  function tweakSelected(field, delta) {
+    const ev = events.find(e => e.id === selectedId);
+    if (!ev) return;
+    const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+    if (ev.preSec === undefined) ev.preSec = def.pre;
+    if (ev.postSec === undefined) ev.postSec = def.post;
+
+    if (field === 'pre') {
+      ev.preSec = Math.max(0, ev.preSec + delta);
+      if (player && player.seekTo) {
+        player.seekTo(Math.max(0, ev.time - ev.preSec), true);
+      }
+    } else {
+      ev.postSec = Math.max(0, ev.postSec + delta);
+    }
+    saveEvents();
+    updateSelectedTimingUI();
+    renderEvents();
+  }
+
+  function updateSelectedTimingUI() {
+    const ev = events.find(e => e.id === selectedId);
+    const preEl = document.getElementById('selPreVal');
+    const postEl = document.getElementById('selPostVal');
+    if (!ev) {
+      preEl.textContent = '-';
+      postEl.textContent = '-';
+      return;
+    }
+    const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+    const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
+    const post = ev.postSec !== undefined ? ev.postSec : def.post;
+    preEl.textContent = `${pre}s`;
+    postEl.textContent = `${post}s`;
+  }
+
   function setPass(passNum) {
     currentPass = passNum;
     inputState = { step: 'IDLE' };
@@ -356,7 +452,7 @@
   }
 
   function formatTime(sec) {
-    const s = Math.floor(Number(sec) || 0);
+    const s = Math.floor(Math.max(0, Number(sec) || 0));
     const m = Math.floor(s / 60);
     const rem = s % 60;
     return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
@@ -378,10 +474,13 @@
 
   function addEvent(type, extra = {}) {
     const t = extra.time !== undefined ? extra.time : (player && player.getCurrentTime ? player.getCurrentTime() : 0);
+    const win = categoryWindows[type] || { pre: 3, post: 7 };
     const ev = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
       quarter: document.getElementById('quarterSelect').value,
       time: Number((Number(t) || 0).toFixed(1)),
+      preSec: win.pre,
+      postSec: win.post,
       type,
       entrySide: extra.entrySide || '',
       zone: extra.zone || '',
@@ -394,6 +493,7 @@
     events.sort((a, b) => a.time - b.time);
     selectedId = ev.id;
     saveEvents();
+    updateSelectedTimingUI();
     renderEvents();
   }
 
@@ -402,8 +502,11 @@
     inputState = { step: 'IDLE' };
     const ev = events.find(e => e.id === id);
     if (ev && seek && player && player.seekTo) {
-      player.seekTo(Math.max(0, ev.time - 2), true);
+      const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+      const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
+      player.seekTo(Math.max(0, ev.time - pre), true);
     }
+    updateSelectedTimingUI();
     renderHUD();
     renderEvents();
   }
@@ -433,10 +536,13 @@
       }
 
       const now = player && player.getCurrentTime ? player.getCurrentTime() : 0;
-      if (digit === '5') addEvent('Centre Bounce', { time: now });
-      else if (digit === '4') addEvent('Ball Up', { time: now });
-      else if (digit === '6') addEvent('Boundary Throw-in', { time: now });
-      else if (digit === '7' || digit === '9') {
+      if (digit === '5') {
+        addEvent('Centre Bounce', { time: now, zone: 'Centre Circle' });
+      } else if (digit === '4') {
+        inputState = { step: 'P1_ZONE', type: 'Ball Up', side: '', time: now };
+      } else if (digit === '6') {
+        inputState = { step: 'P1_ZONE', type: 'Boundary Throw-in', side: '', time: now };
+      } else if (digit === '7' || digit === '9') {
         inputState = { step: 'P1_ZONE', type: 'Forward Entry', side: digit === '7' ? 'Left Goal' : 'Right Goal', time: now };
       } else if (digit === '1' || digit === '3') {
         inputState = { step: 'P1_ZONE', type: 'Kick-in', side: digit === '1' ? 'Left Def' : 'Right Def', time: now };
@@ -547,7 +653,8 @@
     if (currentPass === 1) {
       if (inputState.step === 'P1_ZONE') {
         banner.className = 'hud-banner awaiting';
-        banner.textContent = `AWAITING ZONE [1–9] for ${inputState.type} (${inputState.side}) — [Esc] Cancel`;
+        const sideLabel = inputState.side ? ` (${inputState.side})` : '';
+        banner.textContent = `AWAITING ZONE [1–9] for ${inputState.type}${sideLabel} — [Esc] Cancel`;
         grid.innerHTML = ['7','8','9','4','5','6','1','2','3'].map(k =>
           `<div class="key-card"><span>${ZONES[k]}</span><span class="kbd">${k}</span></div>`
         ).join('');
@@ -558,9 +665,9 @@
           <div class="key-card"><span>Fwd Entry (Left)</span><span class="kbd">7 + Zone</span></div>
           <div class="key-card"><span>—</span><span class="kbd">8</span></div>
           <div class="key-card"><span>Fwd Entry (Right)</span><span class="kbd">9 + Zone</span></div>
-          <div class="key-card"><span>Ball Up</span><span class="kbd">4</span></div>
+          <div class="key-card"><span>Ball Up</span><span class="kbd">4 + Zone</span></div>
           <div class="key-card"><span>Centre Bounce</span><span class="kbd">5</span></div>
-          <div class="key-card"><span>Boundary Throw-in</span><span class="kbd">6</span></div>
+          <div class="key-card"><span>Boundary Throw-in</span><span class="kbd">6 + Zone</span></div>
           <div class="key-card"><span>Kick-in (Left)</span><span class="kbd">1 + Zone</span></div>
           <div class="key-card"><span>—</span><span class="kbd">2</span></div>
           <div class="key-card"><span>Kick-in (Right)</span><span class="kbd">3 + Zone</span></div>
@@ -601,6 +708,7 @@
     events = events.filter(e => e.id !== id);
     if (selectedId === id) selectedId = events[0] ? events[0].id : null;
     saveEvents();
+    updateSelectedTimingUI();
     renderEvents();
     renderHUD();
   }
@@ -610,6 +718,7 @@
     events = [];
     selectedId = null;
     saveEvents();
+    updateSelectedTimingUI();
     renderEvents();
     renderHUD();
   }
@@ -623,16 +732,25 @@
       const statusClass = ev.outcomeLabel ? 'resolved' : 'pending';
       const badgeClass = ev.teamWinner === 'Home' ? 'home' : (ev.teamWinner === 'Away' ? 'away' : 'neutral');
       const locText = [ev.entrySide, ev.zone].filter(Boolean).join(' • ');
+      const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+      const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
+      const post = ev.postSec !== undefined ? ev.postSec : def.post;
+      const clipStart = Math.max(0, ev.time - pre);
+      const clipEnd = ev.time + post;
+
       const outText = ev.outcomeLabel
         ? `${ev.outcomeLabel}${ev.exitCompass ? ' → ' + ev.exitCompass : ''}`
         : 'Awaiting Pass 2';
 
       return `
         <div class="event-row ${statusClass} ${isSelected ? 'selected' : ''}" onclick="selectEvent('${ev.id}', true)">
-          <div class="ts">${ev.quarter || 'Q1'} ${formatTime(ev.time)}</div>
+          <div>
+            <div class="ts">${ev.quarter || 'Q1'} ${formatTime(ev.time)}</div>
+            <div class="clip-span">-${pre}s / +${post}s</div>
+          </div>
           <div class="meta">
             <div class="title-line">${ev.type || 'Event'} ${locText ? `<span style="color:var(--muted);font-weight:400;">(${locText})</span>` : ''}</div>
-            <div class="sub-line">${outText}</div>
+            <div class="sub-line">${outText} • Clip ${formatTime(clipStart)}–${formatTime(clipEnd)}</div>
           </div>
           <div>
             ${ev.outcomeLabel ? `<span class="badge ${badgeClass}">${ev.teamWinner}</span>` : `<span class="badge">P1</span>`}
@@ -643,19 +761,34 @@
   }
 
   function exportCSV() {
-    const headers = ['Quarter', 'Timestamp', 'Seconds', 'Event_Type', 'Entry_Side', 'Zone', 'Outcome_Key', 'Team_Winner', 'Outcome', 'Exit_Compass'];
-    const rows = events.map(e => [
-      e.quarter || '',
-      formatTime(e.time),
-      e.time,
-      `"${e.type || ''}"`,
-      `"${e.entrySide || ''}"`,
-      `"${e.zone || ''}"`,
-      e.outcomeKey || '',
-      `"${e.teamWinner || ''}"`,
-      `"${e.outcomeLabel || ''}"`,
-      `"${e.exitCompass || ''}"`
-    ].join(','));
+    const headers = [
+      'Quarter', 'Timestamp', 'Seconds', 'Pre_Sec', 'Post_Sec',
+      'Clip_Start_Sec', 'Clip_End_Sec', 'Event_Type', 'Entry_Side',
+      'Zone', 'Outcome_Key', 'Team_Winner', 'Outcome', 'Exit_Compass'
+    ];
+    const rows = events.map(e => {
+      const def = categoryWindows[e.type] || { pre: 3, post: 7 };
+      const pre = e.preSec !== undefined ? e.preSec : def.pre;
+      const post = e.postSec !== undefined ? e.postSec : def.post;
+      const start = Math.max(0, Number((e.time - pre).toFixed(1)));
+      const end = Number((e.time + post).toFixed(1));
+      return [
+        e.quarter || '',
+        formatTime(e.time),
+        e.time,
+        pre,
+        post,
+        start,
+        end,
+        `"${e.type || ''}"`,
+        `"${e.entrySide || ''}"`,
+        `"${e.zone || ''}"`,
+        e.outcomeKey || '',
+        `"${e.teamWinner || ''}"`,
+        `"${e.outcomeLabel || ''}"`,
+        `"${e.exitCompass || ''}"`
+      ].join(',');
+    });
 
     const csv = [headers.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -667,6 +800,8 @@
     URL.revokeObjectURL(url);
   }
 
+  loadPresetInputs();
+  updateSelectedTimingUI();
   renderHUD();
   renderEvents();
 </script>
