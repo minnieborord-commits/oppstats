@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FootyTag — Two-Step Spatial AFL Numpad Logger</title>
+  <title>FootyTag — Two-Step Spatial AFL Numpad Logger & Package Player</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -103,6 +103,8 @@
     button.primary:hover { background: #fbbf24; }
     button.success { background: var(--neutral); color: #0f172a; border-color: var(--neutral); }
     button.success:hover { background: #34d399; }
+    button.info { background: var(--dest); color: #0f172a; border-color: var(--dest); }
+    button.info:hover { background: #7dd3fc; }
 
     /* Quarter & Screen Orientation Strip */
     .orient-bar {
@@ -446,6 +448,25 @@
     .win-btn.active-away { background: var(--away); color: #fff; border-color: var(--away); }
     .wing-btn.active-wing { background: var(--origin); color: #0f172a; border-color: var(--origin); font-weight: 800; }
 
+    /* Package Theater Mode Banner & Controls */
+    .pkg-theater-card {
+      background: var(--panel);
+      border: 1px solid var(--dest);
+      border-radius: 8px;
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pkg-theater-card.active { display: flex; }
+    .pkg-controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
     /* Right Log Section */
     .right-col {
       display: flex;
@@ -484,10 +505,19 @@
       border: 1px solid var(--border);
       color: var(--muted);
     }
+    .pill.complete {
+      border-color: rgba(16, 185, 129, 0.55);
+      color: #6ee7b7;
+    }
     .pill.active {
       background: var(--text);
       color: var(--bg);
       border-color: var(--text);
+    }
+    .pill.complete.active {
+      background: var(--neutral);
+      color: #0f172a;
+      border-color: var(--neutral);
     }
 
     .stats-bar {
@@ -537,7 +567,7 @@
       vertical-align: middle;
     }
     tr:hover td { background: rgba(255,255,255,0.03); }
-    tr.selected-row td { background: rgba(56, 189, 248, 0.13); }
+    tr.selected-row td { background: rgba(56, 189, 248, 0.16); }
     tr.qtr-break-row td {
       background: rgba(245, 158, 11, 0.12);
       border-top: 1px solid rgba(245, 158, 11, 0.4);
@@ -694,18 +724,23 @@
 <body tabindex="-1">
 
 <header>
-  <div class="brand">FootyTag <span>2-Step Spatial Edition</span></div>
+  <div class="brand">FootyTag <span id="modeBadge">2-Step Spatial + Package Player</span></div>
 
-  <div class="controls-row">
+  <div class="controls-row" id="loggerHeaderControls">
     <input type="text" id="ytUrl" class="url-input" placeholder="Paste YouTube URL or Video ID..." onkeydown="if(event.key==='Enter') loadVideo()" />
     <button class="primary" onclick="loadVideo()">Load Video</button>
-    <input type="text" id="homeName" class="team-input team-home" value="Home" title="Home Team Name" onchange="updateOrientationUI(); renderTable();" />
-    <input type="text" id="awayName" class="team-input team-away" value="Away" title="Away Team Name" onchange="updateOrientationUI(); renderTable();" />
+    <input type="text" id="homeName" class="team-input team-home" value="Home" title="Home Team Name" onchange="updateOrientationUI(); renderFilterPills(); renderTable();" />
+    <input type="text" id="awayName" class="team-input team-away" value="Away" title="Away Team Name" onchange="updateOrientationUI(); renderFilterPills(); renderTable();" />
+  </div>
+
+  <div class="controls-row" id="pkgHeaderControls" style="display:none;">
+    <strong id="pkgHeaderTitle" style="color:var(--dest); font-size:0.92rem;">Coaching Package</strong>
+    <button onclick="exitPackageMode()">← Back to Full Logger</button>
   </div>
 </header>
 
 <!-- Quarter & Home Kicking Direction Strip -->
-<div class="orient-bar">
+<div class="orient-bar" id="orientBar">
   <div class="qtr-group">
     <span style="color:var(--muted); font-weight:700; margin-right:4px;">Quarter:</span>
     <button class="qtr-btn active" data-q="Q1" onclick="setQuarter('Q1')">Q1</button>
@@ -724,7 +759,7 @@
 </div>
 
 <main>
-  <!-- Left: Video & Dual-Mode Numpad -->
+  <!-- Left: Video & Dual-Mode Numpad OR Package Theater Controls -->
   <section class="left-col">
     <div class="video-wrap">
       <div class="video-placeholder" id="videoStatus">Paste a YouTube match link above and click <strong>Load Video</strong></div>
@@ -748,7 +783,28 @@
       </div>
     </div>
 
-    <!-- Numpad Container -->
+    <!-- Package Theater Controls (Visible only in ?clips= URL mode) -->
+    <div class="pkg-theater-card" id="pkgTheaterCard">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div style="font-size:0.74rem; color:var(--muted); text-transform:uppercase; font-weight:700;">Now Playing Package</div>
+          <div id="pkgNowPlayingLabel" style="font-size:0.95rem; font-weight:800; color:var(--text); margin-top:2px;">Clip 1</div>
+        </div>
+        <label style="font-size:0.78rem; color:var(--text); display:flex; align-items:center; gap:5px; cursor:pointer;">
+          <input type="checkbox" id="pkgContinuousChk" checked /> Auto-advance clips
+        </label>
+      </div>
+      <div class="pkg-controls-row">
+        <div style="display:flex; gap:6px;">
+          <button onclick="playPackageStep(-1)">⏮ Prev Clip</button>
+          <button class="info" onclick="playPackageIndex(pkgCurrentIndex)">↻ Replay Clip (0)</button>
+          <button class="primary" onclick="playPackageStep(1)">Next Clip ⏭</button>
+        </div>
+        <span style="font-size:0.75rem; color:var(--muted);">1.5s pause between clips</span>
+      </div>
+    </div>
+
+    <!-- Numpad Container (Hidden in ?clips= URL mode) -->
     <div class="numpad-wrap" id="numpadWrap">
       <div class="numpad-header">
         <div class="mode-switch">
@@ -758,7 +814,7 @@
         <span id="numpadHint">Tap <strong>Event</strong> then <strong>1–9 Spot</strong> | <strong>Z</strong> Undo</span>
       </div>
 
-      <!-- Step 2 Chord Banner (flashes active for 2.5s after Key 1) -->
+      <!-- Step 2 Chord Banner (flashes active for 2.6s after Key 1) -->
       <div class="chord-banner" id="chordBanner">
         <span id="chordPromptText">Step 2: Tap Origin Spot (1–9) on Screen...</span>
         <button style="padding:2px 7px; font-size:0.7rem;" onclick="cancelChord()">Skip (0)</button>
@@ -969,15 +1025,17 @@
     </div>
   </section>
 
-  <!-- Right: Event Log & Pass 2 Drill-Down -->
+  <!-- Right: Event Log & Pass 2 Drill-Down OR Package Playlist -->
   <section class="right-col">
-    <div class="log-toolbar">
+    <div class="log-toolbar" id="loggerToolbar">
       <div class="log-top-actions">
         <strong style="font-size:0.88rem;">Logged Clips (<span id="countLabel">0</span>)</strong>
-        <div style="display:flex; gap:6px; align-items:center;">
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <button id="sortOrderBtn" onclick="toggleSortOrder()" title="Toggle chronological Q1→Q4 order (default in Pass 2) vs Newest First (default in Pass 1)">Order: Newest</button>
           <label style="font-size:0.73rem; color:var(--muted); display:flex; align-items:center; gap:4px; cursor:pointer;" title="Auto-play next clip after pressing 1-9 compass key in Review Mode">
             <input type="checkbox" id="autoAdvanceChk" checked /> Auto-next
           </label>
+          <button class="info" onclick="copyCurrentPackageLink()" title="Copy a shareable URL that plays all currently filtered clips back-to-back">🔗 Copy Package Link</button>
           <button onclick="undoLast()">Undo (Z)</button>
           <button onclick="clearAll()">Clear</button>
           <button class="success" onclick="exportCSV()">Export CSV</button>
@@ -988,7 +1046,15 @@
       <div class="stats-bar" id="statsBar" style="display:none;"></div>
     </div>
 
-    <div class="table-wrap">
+    <!-- Package Playlist Header (Visible only in ?clips= URL mode) -->
+    <div class="log-toolbar" id="pkgPlaylistToolbar" style="display:none;">
+      <div class="log-top-actions">
+        <strong style="font-size:0.9rem; color:var(--dest);" id="pkgPlaylistCount">Package Playlist</strong>
+        <span style="font-size:0.75rem; color:var(--muted);">Click any row to jump straight to that clip</span>
+      </div>
+    </div>
+
+    <div class="table-wrap" id="loggerTableWrap">
       <table>
         <thead>
           <tr>
@@ -1007,6 +1073,21 @@
         <tbody id="logBody"></tbody>
       </table>
     </div>
+
+    <div class="table-wrap" id="pkgTableWrap" style="display:none;">
+      <table>
+        <thead>
+          <tr>
+            <th>Clip</th>
+            <th>Window</th>
+            <th>Duration</th>
+            <th>Label / Context</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="pkgBody"></tbody>
+      </table>
+    </div>
   </section>
 </main>
 
@@ -1022,13 +1103,20 @@
   let previewStopTime = null;
   let selectedEventId = null;
   let padMode = 'LOG'; // 'LOG' or 'REVIEW'
+  let sortAsc = false; // false = Newest First (Pass 1 default), true = Chronological Q1->Q4 (Pass 2 default)
+
+  // Package Player Mode (?v=ID&clips=start-end:label,...)
+  let isPackageMode = false;
+  let pkgClips = [];
+  let pkgCurrentIndex = 0;
+  let pkgTransitionTimer = null;
 
   // Two-keystroke chord state in Pass 1
   let pendingChordEventId = null;
   let chordTimeout = null;
   const CHORD_WINDOW_MS = 2600;
 
-  // Quarter & Home Kicking Direction ('R' = Home kicks Left-to-Right; 'L' = Home kicks Right-to-Left)
+  // Quarter & Home Kicking Direction
   let currentQuarter = 'Q1';
   let qtrDirs = Object.assign({ Q1: 'R', Q2: 'L', Q3: 'R', Q4: 'L' }, JSON.parse(localStorage.getItem('footytag_qtrdirs_v2') || '{}'));
 
@@ -1058,6 +1146,133 @@
 
   let buffers = Object.assign({}, DEFAULT_BUFFERS, JSON.parse(localStorage.getItem('footytag_buffers_v2') || '{}'));
   let customLabels = Object.assign({ '8': 'Custom 8', '2': 'Custom 2' }, JSON.parse(localStorage.getItem('footytag_custom_labels_v1') || '{}'));
+
+  function checkPackageUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    const vParam = params.get('v');
+    const clipsParam = params.get('clips');
+    const titleParam = params.get('title') || 'Coaching Review Package';
+
+    if (vParam && clipsParam) {
+      const parsed = clipsParam.split(',').map((token, idx) => {
+        const colonIdx = token.indexOf(':');
+        const rangePart = colonIdx !== -1 ? token.slice(0, colonIdx) : token;
+        const labelPart = colonIdx !== -1 ? decodeURIComponent(token.slice(colonIdx + 1)) : `Clip ${idx + 1}`;
+        const [sStr, eStr] = rangePart.split('-');
+        const start = parseFloat(sStr);
+        const end = parseFloat(eStr);
+        if (isNaN(start) || isNaN(end) || end <= start) return null;
+        return { start, end, label: labelPart };
+      }).filter(Boolean);
+
+      if (parsed.length > 0) {
+        isPackageMode = true;
+        videoId = vParam;
+        pkgClips = parsed;
+        pkgCurrentIndex = 0;
+
+        document.getElementById('modeBadge').textContent = 'Package Theater';
+        document.getElementById('loggerHeaderControls').style.display = 'none';
+        document.getElementById('pkgHeaderControls').style.display = 'flex';
+        document.getElementById('pkgHeaderTitle').textContent = titleParam;
+        document.getElementById('orientBar').style.display = 'none';
+        document.getElementById('numpadWrap').style.display = 'none';
+        document.getElementById('pkgTheaterCard').classList.add('active');
+        document.getElementById('loggerToolbar').style.display = 'none';
+        document.getElementById('pkgPlaylistToolbar').style.display = 'flex';
+        document.getElementById('loggerTableWrap').style.display = 'none';
+        document.getElementById('pkgTableWrap').style.display = 'block';
+        document.getElementById('pkgPlaylistCount').textContent = `${titleParam} (${pkgClips.length} clips)`;
+
+        renderPackageTable();
+        pendingVideoId = vParam;
+      }
+    }
+  }
+
+  function exitPackageMode() {
+    clearTimeout(pkgTransitionTimer);
+    window.history.replaceState({}, '', window.location.pathname);
+    window.location.reload();
+  }
+
+  function renderPackageTable() {
+    const tbody = document.getElementById('pkgBody');
+    tbody.innerHTML = '';
+    pkgClips.forEach((c, idx) => {
+      const tr = document.createElement('tr');
+      if (idx === pkgCurrentIndex) tr.classList.add('selected-row');
+      const dur = Math.round((c.end - c.start) * 10) / 10;
+      tr.innerHTML = `
+        <td style="font-weight:800; color:var(--dest);">${idx + 1}</td>
+        <td style="font-family:monospace; color:var(--accent);">${formatTime(c.start)} – ${formatTime(c.end)}</td>
+        <td style="color:var(--muted);">${dur}s</td>
+        <td style="font-weight:600;">${escapeHtml(c.label)}</td>
+        <td><button class="icon-btn" onclick="playPackageIndex(${idx})">▶</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function playPackageIndex(idx) {
+    clearTimeout(pkgTransitionTimer);
+    if (idx < 0 || idx >= pkgClips.length) return;
+    pkgCurrentIndex = idx;
+    const clip = pkgClips[idx];
+    document.getElementById('pkgNowPlayingLabel').textContent = `Clip ${idx + 1} of ${pkgClips.length}: ${clip.label}`;
+    renderPackageTable();
+
+    if (player && typeof player.seekTo === 'function') {
+      previewStopTime = clip.end;
+      player.seekTo(clip.start, true);
+      player.playVideo();
+    }
+  }
+
+  function playPackageStep(delta) {
+    const nextIdx = pkgCurrentIndex + delta;
+    if (nextIdx >= 0 && nextIdx < pkgClips.length) {
+      playPackageIndex(nextIdx);
+    } else {
+      showToast(delta > 0 ? 'End of package reached' : 'Already at Clip 1');
+    }
+  }
+
+  function copyCurrentPackageLink() {
+    if (!videoId) {
+      showToast('Load a YouTube video first so the link has a Video ID');
+      return;
+    }
+    const filtered = getFilteredEvents().filter(e => e.key !== 'QTR');
+    if (filtered.length === 0) {
+      showToast('No clips in current filter to package');
+      return;
+    }
+    const chronological = sortAsc ? [...filtered] : [...filtered].reverse();
+    const home = document.getElementById('homeName').value.trim() || 'Home';
+    const away = document.getElementById('awayName').value.trim() || 'Away';
+
+    const clipTokens = chronological.map(ev => {
+      const b = getClipBounds(ev);
+      const evName = ev.eventType.replace('Home', home).replace('Away', away);
+      const orig = resolveOriginLabel(ev);
+      const rawLabel = `${ev.quarter || 'Q1'} ${evName}${orig ? ' (' + orig + ')' : ''}`;
+      return `${b.start}-${b.end}:${encodeURIComponent(rawLabel)}`;
+    });
+
+    const pkgTitle = activeFilter === 'ALL'
+      ? `${home} vs ${away} — Full Match Cuts`
+      : `${home} vs ${away} — ${activeFilter.replace('Home', home).replace('Away', away)}`;
+
+    const baseUrl = window.location.origin + window.location.pathname;
+    const fullUrl = `${baseUrl}?v=${encodeURIComponent(videoId)}&title=${encodeURIComponent(pkgTitle)}&clips=${clipTokens.join(',')}`;
+
+    navigator.clipboard.writeText(fullUrl).then(() => {
+      showToast(`Copied Package Link (${chronological.length} clips) to clipboard!`);
+    }).catch(() => {
+      prompt('Copy your auto-playing Package URL:', fullUrl);
+    });
+  }
 
   function setQuarter(q) {
     currentQuarter = q;
@@ -1121,6 +1336,7 @@
       showToast(`Paused & logged End ${endedQtr} (Full Time)`);
     }
 
+    renderFilterPills();
     renderTable();
   }
 
@@ -1179,10 +1395,28 @@
     updateReviewBarUI();
   }
 
+  function updateSortButtonUI() {
+    const btn = document.getElementById('sortOrderBtn');
+    if (btn) {
+      btn.textContent = sortAsc ? 'Order: Q1 → Q4' : 'Order: Newest';
+    }
+  }
+
+  function toggleSortOrder() {
+    sortAsc = !sortAsc;
+    updateSortButtonUI();
+    renderTable();
+  }
+
   function setMode(mode) {
     cancelChord();
     padMode = mode;
     const isLog = mode === 'LOG';
+
+    // Default to Newest First in Pass 1, Chronological Q1->Q4 in Pass 2
+    sortAsc = !isLog;
+    updateSortButtonUI();
+
     document.getElementById('gridLog').style.display = isLog ? 'grid' : 'none';
     document.getElementById('gridOrigin').style.display = 'none';
     document.getElementById('reviewPadContainer').style.display = isLog ? 'none' : 'block';
@@ -1193,6 +1427,7 @@
       ? 'Tap <strong>Event</strong> then <strong>1–9 Spot</strong> | <strong>Z</strong> Undo'
       : '<strong>0</strong> Replay | <strong>-</strong>/<strong>*</strong>/<strong>+</strong> Winner | <strong>/</strong>/<strong>.</strong> Wing';
     updateReviewBarUI();
+    renderTable();
   }
 
   function startChord(ev, displayLabel) {
@@ -1214,846 +1449,6 @@
     pendingChordEventId = null;
     document.getElementById('numpadWrap').classList.remove('chord-active');
     document.getElementById('chordBanner').classList.remove('show');
-    if (padMode === 'LOG') {
+    if (padMode === 'LOG' && !isPackageMode) {
       document.getElementById('gridOrigin').style.display = 'none';
-      document.getElementById('gridLog').style.display = 'grid';
-    }
-  }
-
-  function getKeySpec(key, quarterOverride) {
-    const q = quarterOverride || currentQuarter;
-    const dir = qtrDirs[q] || 'R';
-
-    if (key === '7') {
-      return dir === 'R'
-        ? { type: 'Shot Away', side: 'away' }
-        : { type: 'Shot Home', side: 'home' };
-    }
-    if (key === '9') {
-      return dir === 'R'
-        ? { type: 'Shot Home', side: 'home' }
-        : { type: 'Shot Away', side: 'away' };
-    }
-    if (key === '1') {
-      return dir === 'R'
-        ? { type: 'Kick In Home', side: 'home' }
-        : { type: 'Kick In Away', side: 'away' };
-    }
-    if (key === '3') {
-      return dir === 'R'
-        ? { type: 'Kick In Away', side: 'away' }
-        : { type: 'Kick In Home', side: 'home' };
-    }
-
-    if (key === '4') return { type: 'Centre Bounce', side: 'neutral' };
-    if (key === '5') return { type: 'Ball Up', side: 'neutral' };
-    if (key === '6') return { type: 'Throw In', side: 'neutral' };
-    if (key === '8') return { type: customLabels['8'] || 'Custom 8', side: 'custom' };
-    if (key === '2') return { type: customLabels['2'] || 'Custom 2', side: 'custom' };
-    return null;
-  }
-
-  // Translate Origin Key (2nd keystroke in Pass 1) into ground context
-  function resolveOriginLabel(ev) {
-    if (!ev.originKey || !COMPASS_MAP[ev.originKey]) return '';
-    const c = COMPASS_MAP[ev.originKey];
-    const dir = qtrDirs[ev.quarter || 'Q1'] || 'R';
-
-    // For Boundary Throw-In, top row (7,8,9) = Far Wing, bottom row (1,2,3) = Near Wing
-    if (ev.key === '6') {
-      const wing = c.row === 'Far' ? 'Far Wing' : (c.row === 'Near' ? 'Near Wing' : 'Mid');
-      const endTag = c.col === 'L' ? 'Left' : (c.col === 'R' ? 'Right' : 'Centre');
-      return `${wing} · ${endTag}`;
-    }
-
-    // For Shots or Kick-Ins, resolve distance/angle relative to the kicking team
-    const refSide = (ev.side === 'home' || ev.side === 'away') ? ev.side : ev.winner;
-    if (!refSide || refSide === 'neutral') {
-      return `${c.code} (${c.label})`;
-    }
-
-    const attacksRight = (refSide === 'home' && dir === 'R') || (refSide === 'away' && dir === 'L');
-    let depth = 'Midfield';
-    if (attacksRight) {
-      depth = c.col === 'R' ? 'F50 / Close' : (c.col === 'L' ? 'D50 / Deep' : 'CHF / Arc');
-    } else {
-      depth = c.col === 'L' ? 'F50 / Close' : (c.col === 'R' ? 'D50 / Deep' : 'CHF / Arc');
-    }
-
-    let flank = 'Corridor';
-    if (attacksRight) {
-      flank = c.row === 'Far' ? 'Left Pocket/Flank' : (c.row === 'Near' ? 'Right Pocket/Flank' : 'Corridor');
-    } else {
-      flank = c.row === 'Near' ? 'Left Pocket/Flank' : (c.row === 'Far' ? 'Right Pocket/Flank' : 'Corridor');
-    }
-
-    return `${depth} · ${flank}`;
-  }
-
-  function resolveTacticalDirection(ev) {
-    if (!ev.compassKey || !COMPASS_MAP[ev.compassKey]) return '';
-    const c = COMPASS_MAP[ev.compassKey];
-    const dir = qtrDirs[ev.quarter || 'Q1'] || 'R';
-
-    const refSide = (ev.side === 'home' || ev.side === 'away') ? ev.side : ev.winner;
-    if (!refSide || refSide === 'neutral') {
-      return ev.wingSide ? `${c.code} (${ev.wingSide} Wing)` : `${c.code} (${c.label})`;
-    }
-
-    const attacksRight = (refSide === 'home' && dir === 'R') || (refSide === 'away' && dir === 'L');
-
-    let depth = 'Mid';
-    if (attacksRight) {
-      depth = c.col === 'R' ? 'Long/Fwd' : (c.col === 'L' ? 'Short/Back' : 'Mid');
-    } else {
-      depth = c.col === 'L' ? 'Long/Fwd' : (c.col === 'R' ? 'Short/Back' : 'Mid');
-    }
-
-    if (ev.key === '6' && ev.wingSide) {
-      if (ev.wingSide === 'Far') {
-        if (c.row === 'Far') return `${depth} · Boundary Line`;
-        if (c.row === 'Corridor') return `${depth} · Inboard / Mid`;
-        return `${depth} · Deep Switch`;
-      } else {
-        if (c.row === 'Near') return `${depth} · Boundary Line`;
-        if (c.row === 'Corridor') return `${depth} · Inboard / Mid`;
-        return `${depth} · Deep Switch`;
-      }
-    }
-
-    let flank = 'Corridor';
-    if (attacksRight) {
-      flank = c.row === 'Far' ? 'Left Wing' : (c.row === 'Near' ? 'Right Wing' : 'Corridor');
-    } else {
-      flank = c.row === 'Near' ? 'Left Wing' : (c.row === 'Far' ? 'Right Wing' : 'Corridor');
-    }
-
-    return `${depth} · ${flank}`;
-  }
-
-  function getClipBounds(ev) {
-    if (ev.key === 'QTR') {
-      return { pre: 0, post: 0, stdPre: 0, stdPost: 0, start: ev.rawTime, end: ev.rawTime };
-    }
-    const catBuf = buffers[ev.key] || { pre: 4, post: 6 };
-    const pre = (ev.customPre !== undefined && ev.customPre !== null && ev.customPre !== '') ? Number(ev.customPre) : catBuf.pre;
-    const post = (ev.customPost !== undefined && ev.customPost !== null && ev.customPost !== '') ? Number(ev.customPost) : catBuf.post;
-    const raw = ev.rawTime !== undefined ? ev.rawTime : 0;
-    const start = Math.max(0, Math.round((raw - pre) * 10) / 10);
-    const end = Math.round((raw + post) * 10) / 10;
-    return { pre, post, stdPre: catBuf.pre, stdPost: catBuf.post, start, end };
-  }
-
-  function initConfigUI() {
-    ['7','8','9','4','5','6','1','2','3'].forEach(k => {
-      const preEl = document.getElementById('pre-' + k);
-      const postEl = document.getElementById('post-' + k);
-      if (preEl && buffers[k]) preEl.value = buffers[k].pre;
-      if (postEl && buffers[k]) postEl.value = buffers[k].post;
-    });
-    document.getElementById('label-8').value = customLabels['8'] || 'Custom 8';
-    document.getElementById('label-2').value = customLabels['2'] || 'Custom 2';
-    updateOrientationUI();
-    renderFilterPills();
-  }
-
-  function saveBuffers() {
-    ['7','8','9','4','5','6','1','2','3'].forEach(k => {
-      const preVal = parseFloat(document.getElementById('pre-' + k).value);
-      const postVal = parseFloat(document.getElementById('post-' + k).value);
-      buffers[k] = {
-        pre: isNaN(preVal) ? 0 : preVal,
-        post: isNaN(postVal) ? 5 : postVal
-      };
-    });
-    localStorage.setItem('footytag_buffers_v2', JSON.stringify(buffers));
-    renderTable();
-    showToast('Updated category preset standard');
-  }
-
-  function saveCustomLabels() {
-    customLabels['8'] = document.getElementById('label-8').value.trim() || 'Custom 8';
-    customLabels['2'] = document.getElementById('label-2').value.trim() || 'Custom 2';
-    localStorage.setItem('footytag_custom_labels_v1', JSON.stringify(customLabels));
-    renderFilterPills();
-    renderTable();
-  }
-
-  function renderFilterPills() {
-    const c8 = customLabels['8'] || 'Custom 8';
-    const c2 = customLabels['2'] || 'Custom 2';
-    const categories = ['ALL', 'Shot Home', 'Shot Away', 'Kick In Home', 'Kick In Away', 'Centre Bounce', 'Ball Up', 'Throw In', c8, c2];
-    const container = document.getElementById('filterPills');
-    container.innerHTML = '';
-    categories.forEach(cat => {
-      const btn = document.createElement('button');
-      btn.className = 'pill' + (activeFilter === cat ? ' active' : '');
-      btn.textContent = cat === 'ALL' ? 'All' : cat;
-      btn.onclick = () => {
-        activeFilter = cat;
-        renderFilterPills();
-        renderTable();
-      };
-      container.appendChild(btn);
-    });
-  }
-
-  function extractVideoId(input) {
-    const trimmed = (input || '').trim();
-    if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
-    const match = trimmed.match(/(?:v=|\/embed\/|youtu\.be\/|\/shorts\/|\/live\/)([a-zA-Z0-9_-]{11})/);
-    return match ? match[1] : null;
-  }
-
-  function reclaimFocus() {
-    if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
-      document.activeElement.blur();
-      document.body.focus();
-    }
-  }
-
-  (function loadYTScript() {
-    const tag = document.createElement('script');
-    tag.src = 'https://www.youtube.com/iframe_api';
-    tag.onerror = () => {
-      document.getElementById('videoStatus').innerHTML = 'YouTube API blocked by network/extension. Try disabling ad-blockers.';
-    };
-    document.head.appendChild(tag);
-  })();
-
-  window.onYouTubeIframeAPIReady = function() {
-    apiReady = true;
-    if (pendingVideoId) {
-      createOrLoadPlayer(pendingVideoId);
-      pendingVideoId = null;
-    }
-  };
-
-  function createOrLoadPlayer(id) {
-    const statusEl = document.getElementById('videoStatus');
-    if (statusEl) statusEl.style.display = 'none';
-
-    if (player && typeof player.loadVideoById === 'function') {
-      player.loadVideoById(id);
-      setTimeout(() => {
-        if (player.setPlaybackRate) player.setPlaybackRate(1.5);
-        reclaimFocus();
-      }, 900);
-      return;
-    }
-
-    player = new YT.Player('player', {
-      height: '100%',
-      width: '100%',
-      videoId: id,
-      playerVars: {
-        rel: 0,
-        modestbranding: 1,
-        playsinline: 1,
-        origin: window.location.origin
-      },
-      events: {
-        onReady: (e) => {
-          e.target.setPlaybackRate(1.5);
-          reclaimFocus();
-          setInterval(tick, 200);
-        },
-        onStateChange: () => {
-          reclaimFocus();
-        },
-        onError: (e) => {
-          showToast('YouTube Player Error Code: ' + e.data);
-        }
-      }
-    });
-  }
-
-  function loadVideo() {
-    const raw = document.getElementById('ytUrl').value;
-    const id = extractVideoId(raw);
-    if (!id) {
-      showToast('Could not find a valid 11-character YouTube Video ID in that link');
-      return;
-    }
-    videoId = id;
-    document.getElementById('ytUrl').blur();
-    showToast('Loading video ' + id + '...');
-
-    if (apiReady && window.YT && window.YT.Player) {
-      createOrLoadPlayer(id);
-    } else {
-      pendingVideoId = id;
-      document.getElementById('videoStatus').textContent = 'Connecting to YouTube player...';
-    }
-  }
-
-  function tick() {
-    reclaimFocus();
-    if (!player || typeof player.getCurrentTime !== 'function') return;
-    const now = player.getCurrentTime() || 0;
-    document.getElementById('clock').textContent = formatTime(now);
-
-    if (previewStopTime !== null && now >= previewStopTime) {
-      player.pauseVideo();
-      previewStopTime = null;
-    }
-  }
-
-  function togglePlay() {
-    reclaimFocus();
-    if (!player || typeof player.getPlayerState !== 'function') return;
-    previewStopTime = null;
-    const state = player.getPlayerState();
-    state === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
-  }
-
-  function seekRel(delta) {
-    reclaimFocus();
-    if (!player || typeof player.getCurrentTime !== 'function') return;
-    previewStopTime = null;
-    player.seekTo(Math.max(0, player.getCurrentTime() + delta), true);
-  }
-
-  function setSpeed(rate, btn) {
-    reclaimFocus();
-    if (player && player.setPlaybackRate) player.setPlaybackRate(rate);
-    document.querySelectorAll('#speedBtns button').forEach(b => b.classList.remove('active'));
-    if (btn) btn.classList.add('active');
-  }
-
-  function getTeamLabel(side) {
-    const home = document.getElementById('homeName').value.trim() || 'Home';
-    const away = document.getElementById('awayName').value.trim() || 'Away';
-    if (side === 'home') return home;
-    if (side === 'away') return away;
-    if (side === 'neutral') return '5 (None / 50-50)';
-    if (side === 'custom') return 'Flex';
-    if (side === 'qtr-end') return 'Quarter Break';
-    return 'Neutral';
-  }
-
-  function handleNumpad(key) {
-    if (padMode === 'LOG') {
-      if (pendingChordEventId !== null) {
-        completeChord(key);
-      } else {
-        logHotkey(key);
-      }
-    } else {
-      tagCompass(key);
-    }
-  }
-
-  // Keystroke 1 in Pass 1: Logs the event timestamp immediately and opens Origin Spot grid
-  function logHotkey(key) {
-    const spec = getKeySpec(key, currentQuarter);
-    if (!spec) return;
-
-    const btn = document.getElementById('btn-' + key);
-    if (btn) {
-      btn.classList.add('flash');
-      setTimeout(() => btn.classList.remove('flash'), 120);
-    }
-
-    const now = (player && typeof player.getCurrentTime === 'function') ? player.getCurrentTime() : 0;
-
-    const ev = {
-      id: Date.now() + Math.random(),
-      key,
-      quarter: currentQuarter,
-      rawTime: Math.round(now * 10) / 10,
-      customPre: null,
-      customPost: null,
-      eventType: spec.type,
-      side: spec.side,
-      winner: (spec.side === 'home' || spec.side === 'away') ? spec.side : '',
-      originKey: '',
-      wingSide: '',
-      compassKey: '',
-      note: ''
-    };
-
-    events.unshift(ev);
-    selectedEventId = ev.id;
-    saveEvents();
-    renderTable();
-
-    const displayLabel = spec.type.replace('Home', getTeamLabel('home')).replace('Away', getTeamLabel('away'));
-    startChord(ev, displayLabel);
-  }
-
-  // Keystroke 2 in Pass 1: Attaches Origin Spot (1-9) to the just-logged event
-  function completeChord(originKey) {
-    const comp = COMPASS_MAP[originKey];
-    const ev = events.find(e => e.id === pendingChordEventId);
-    cancelChord();
-
-    if (!ev || !comp) return;
-    ev.originKey = originKey;
-
-    // Automatically infer Far/Near Wing for Boundary Throw-Ins from top/bottom row of origin key
-    if (ev.key === '6') {
-      if (comp.row === 'Far') ev.wingSide = 'Far';
-      else if (comp.row === 'Near') ev.wingSide = 'Near';
-    }
-
-    saveEvents();
-    renderTable();
-    const originDesc = resolveOriginLabel(ev) || `${originKey} (${comp.code})`;
-    showToast(`Logged ${ev.key}→${originKey}: ${originDesc}`);
-  }
-
-  function getNormalizedEvents() {
-    return events.map(ev => {
-      if (['7', '9', '1', '3'].includes(ev.key)) {
-        const spec = getKeySpec(ev.key, ev.quarter || 'Q1');
-        return Object.assign({}, ev, {
-          eventType: spec.type,
-          side: spec.side,
-          winner: (ev.winner === '' || ev.winner === 'home' || ev.winner === 'away') ? spec.side : ev.winner
-        });
-      }
-      if (ev.key === '8') return Object.assign({}, ev, { eventType: customLabels['8'] || 'Custom 8' });
-      if (ev.key === '2') return Object.assign({}, ev, { eventType: customLabels['2'] || 'Custom 2' });
-      return ev;
-    });
-  }
-
-  function getFilteredEvents() {
-    const normalized = getNormalizedEvents();
-    return activeFilter === 'ALL'
-      ? normalized
-      : normalized.filter(e => e.eventType === activeFilter);
-  }
-
-  function tagCompass(key) {
-    const comp = COMPASS_MAP[key];
-    if (!comp) return;
-
-    const btn = document.getElementById('zbtn-' + key);
-    if (btn) {
-      btn.classList.add('flash');
-      setTimeout(() => btn.classList.remove('flash'), 140);
-    }
-
-    const filtered = getFilteredEvents().filter(e => e.key !== 'QTR');
-    if (filtered.length === 0) return;
-
-    const targetNorm = filtered.find(e => e.id === selectedEventId) || filtered[0];
-    const realEv = events.find(e => e.id === targetNorm.id);
-    if (!realEv) return;
-
-    realEv.compassKey = key;
-    saveEvents();
-    showToast(`Exit ${key} (${comp.code} ${comp.label})`);
-
-    if (document.getElementById('autoAdvanceChk').checked) {
-      const idx = filtered.findIndex(e => e.id === realEv.id);
-      if (idx !== -1 && idx + 1 < filtered.length) {
-        const nextEv = filtered[idx + 1];
-        previewClip(nextEv.id, false);
-        return;
-      }
-    }
-    renderTable();
-  }
-
-  function toggleClipWinner(teamSide, explicitId) {
-    const id = explicitId || selectedEventId || (events[0] && events[0].id);
-    const ev = events.find(e => e.id === id);
-    if (!ev || ev.key === 'QTR') return;
-    selectedEventId = ev.id;
-    ev.winner = (ev.winner === teamSide) ? '' : teamSide;
-    saveEvents();
-    updateReviewBarUI();
-    renderTable();
-    const label = ev.winner ? getTeamLabel(ev.winner) : 'Cleared';
-    showToast(`Winner: ${label}`);
-  }
-
-  function toggleBoundaryWing(wing, explicitId) {
-    const id = explicitId || selectedEventId || (events[0] && events[0].id);
-    const ev = events.find(e => e.id === id);
-    if (!ev || ev.key === 'QTR') return;
-    selectedEventId = ev.id;
-    ev.wingSide = (ev.wingSide === wing) ? '' : wing;
-    saveEvents();
-    updateReviewBarUI();
-    renderTable();
-    showToast(ev.wingSide ? `Boundary: ${ev.wingSide} Wing` : 'Boundary Wing cleared');
-  }
-
-  function updateReviewBarUI() {
-    const home = document.getElementById('homeName').value.trim() || 'Home';
-    const away = document.getElementById('awayName').value.trim() || 'Away';
-    document.getElementById('win-home').textContent = home;
-    document.getElementById('win-away').textContent = away;
-
-    const ev = events.find(e => e.id === selectedEventId);
-    const w = ev ? (ev.winner || '') : '';
-    document.getElementById('win-home').className = 'win-btn' + (w === 'home' ? ' active-home' : '');
-    document.getElementById('win-neutral').className = 'win-btn' + (w === 'neutral' ? ' active-neutral' : '');
-    document.getElementById('win-away').className = 'win-btn' + (w === 'away' ? ' active-away' : '');
-
-    const wing = ev ? (ev.wingSide || '') : '';
-    document.getElementById('wing-far').className = 'wing-btn' + (wing === 'Far' ? ' active-wing' : '');
-    document.getElementById('wing-near').className = 'wing-btn' + (wing === 'Near' ? ' active-wing' : '');
-  }
-
-  function updateClipOffset(id, field, val) {
-    const ev = events.find(e => e.id === id);
-    if (!ev) return;
-    const trimmed = val.trim();
-    if (trimmed === '') {
-      ev[field] = null;
-    } else {
-      const num = parseFloat(trimmed);
-      ev[field] = isNaN(num) ? null : Math.max(0, num);
-    }
-    saveEvents();
-    renderTable();
-  }
-
-  function resetClipOffsets(id) {
-    const ev = events.find(e => e.id === id);
-    if (!ev) return;
-    ev.customPre = null;
-    ev.customPost = null;
-    saveEvents();
-    renderTable();
-    showToast('Reset clip to category standard');
-  }
-
-  function previewClip(id, switchToReview = true) {
-    const ev = events.find(e => e.id === id);
-    if (!ev) return;
-    selectedEventId = id;
-    if (switchToReview && padMode !== 'REVIEW') {
-      setMode('REVIEW');
-    }
-    updateReviewBarUI();
-    if (player && player.seekTo) {
-      const bounds = getClipBounds(ev);
-      previewStopTime = ev.key === 'QTR' ? null : bounds.end;
-      player.seekTo(bounds.start, true);
-      player.playVideo();
-    }
-    renderTable();
-  }
-
-  function updateNote(id, val) {
-    const ev = events.find(e => e.id === id);
-    if (ev) {
-      ev.note = val;
-      saveEvents();
-    }
-  }
-
-  function deleteEvent(id) {
-    if (pendingChordEventId === id) cancelChord();
-    events = events.filter(e => e.id !== id);
-    saveEvents();
-    renderTable();
-  }
-
-  function undoLast() {
-    cancelChord();
-    if (events.length === 0) return;
-    const removed = events.shift();
-    saveEvents();
-    renderTable();
-    showToast(`Undid: ${removed.eventType}`);
-  }
-
-  function clearAll() {
-    if (!confirm('Clear all logged clips?')) return;
-    cancelChord();
-    events = [];
-    saveEvents();
-    renderTable();
-  }
-
-  function saveEvents() {
-    localStorage.setItem('footytag_events_v11', JSON.stringify(events));
-  }
-
-  function renderStatsBar(filtered) {
-    const statsBar = document.getElementById('statsBar');
-    const playEvents = filtered.filter(e => e.key !== 'QTR');
-    const tagged = playEvents.filter(e => e.compassKey && COMPASS_MAP[e.compassKey]);
-    if (tagged.length === 0) {
-      statsBar.style.display = 'none';
-      return;
-    }
-    const counts = {};
-    tagged.forEach(e => {
-      const c = COMPASS_MAP[e.compassKey];
-      const key = `${e.compassKey} (${c.code})`;
-      counts[key] = (counts[key] || 0) + 1;
-    });
-    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-    statsBar.style.display = 'flex';
-    statsBar.innerHTML = `<span style="color:var(--muted);">Exit (${tagged.length}/${playEvents.length}):</span>` +
-      sorted.map(([lbl, cnt]) => {
-        const pct = Math.round((cnt / tagged.length) * 100);
-        return `<span class="stat-pill">${escapeHtml(lbl)}: <strong>${pct}%</strong> (${cnt})</span>`;
-      }).join('');
-  }
-
-  function renderTable() {
-    const home = document.getElementById('homeName').value.trim() || 'Home';
-    const away = document.getElementById('awayName').value.trim() || 'Away';
-    const filtered = getFilteredEvents();
-    const playCount = filtered.filter(e => e.key !== 'QTR').length;
-    const totalPlayCount = events.filter(e => e.key !== 'QTR').length;
-    document.getElementById('countLabel').textContent = `${playCount}${activeFilter !== 'ALL' ? ' / ' + totalPlayCount : ''}`;
-
-    renderStatsBar(filtered);
-    updateReviewBarUI();
-
-    const tbody = document.getElementById('logBody');
-    tbody.innerHTML = '';
-
-    let runningNum = playCount;
-
-    filtered.forEach((ev) => {
-      const tr = document.createElement('tr');
-      if (ev.id === selectedEventId) tr.classList.add('selected-row');
-
-      if (ev.key === 'QTR') {
-        tr.classList.add('qtr-break-row');
-        tr.innerHTML = `
-          <td style="color:var(--accent); font-weight:700;">—</td>
-          <td style="font-size:0.72rem; font-weight:700; color:var(--accent);">${ev.quarter}</td>
-          <td style="font-family:monospace; color:var(--accent); font-weight:700;">${formatTime(ev.rawTime)}</td>
-          <td style="font-size:0.7rem; color:var(--muted);">Break</td>
-          <td><span class="badge qtr-end">${escapeHtml(ev.eventType)}</span></td>
-          <td style="color:var(--muted); font-size:0.7rem;">—</td>
-          <td style="color:var(--muted); font-size:0.7rem;">—</td>
-          <td style="color:var(--muted); font-size:0.7rem;">Ends flipped</td>
-          <td>
-            <input type="text" class="note-input" value="${escapeHtml(ev.note)}"
-                   onchange="updateNote(${ev.id}, this.value)" />
-          </td>
-          <td>
-            <div class="row-actions">
-              <button class="icon-btn" title="Jump to siren" onclick="previewClip(${ev.id}, false)">▶</button>
-              <button class="icon-btn" title="Delete" onclick="deleteEvent(${ev.id})">✕</button>
-            </div>
-          </td>
-        `;
-        tbody.appendChild(tr);
-        return;
-      }
-
-      const clipNum = runningNum--;
-      const bounds = getClipBounds(ev);
-      const hasPreOverride = ev.customPre !== null && ev.customPre !== undefined;
-      const hasPostOverride = ev.customPost !== null && ev.customPost !== undefined;
-
-      const origComp = ev.originKey ? COMPASS_MAP[ev.originKey] : null;
-      const origDesc = resolveOriginLabel(ev);
-
-      const exitComp = ev.compassKey ? COMPASS_MAP[ev.compassKey] : null;
-      const tactical = resolveTacticalDirection(ev);
-      const wSide = ev.winner || '';
-      const displayEventLabel = ev.eventType.replace('Home', home).replace('Away', away);
-
-      tr.innerHTML = `
-        <td style="color:var(--muted);">${clipNum}</td>
-        <td style="font-size:0.72rem; font-weight:700; color:var(--muted);">${ev.quarter || 'Q1'}</td>
-        <td style="font-family:monospace; color:var(--accent); font-weight:700;">${formatTime(ev.rawTime)}</td>
-        <td>
-          <div class="offset-cell">
-            <input type="number" class="mini-offset ${hasPreOverride ? 'custom-override' : ''}"
-                   value="${bounds.pre}" min="0" max="60" title="Clip Pre seconds"
-                   onchange="updateClipOffset(${ev.id}, 'customPre', this.value)" />
-            /
-            <input type="number" class="mini-offset ${hasPostOverride ? 'custom-override' : ''}"
-                   value="${bounds.post}" min="0" max="60" title="Clip Post seconds"
-                   onchange="updateClipOffset(${ev.id}, 'customPost', this.value)" />
-            <span class="std-hint" title="Preset ${bounds.stdPre}/${bounds.stdPost}s (click to reset)" onclick="resetClipOffsets(${ev.id})">${bounds.stdPre}/${bounds.stdPost}s</span>
-          </div>
-        </td>
-        <td><span class="badge ${ev.side}">${escapeHtml(displayEventLabel)}</span></td>
-        <td>
-          ${origComp ? `<span class="origin-tag">${ev.originKey} · ${origComp.code}</span><span class="tactical-sub">${escapeHtml(origDesc)}</span>` : '<span style="color:var(--muted); font-size:0.72rem;">—</span>'}
-        </td>
-        <td>
-          <div class="row-win-group">
-            <button class="row-win-btn ${wSide === 'home' ? 'active-home' : ''}" onclick="toggleClipWinner('home', ${ev.id})">${escapeHtml(home)}</button>
-            <button class="row-win-btn ${wSide === 'neutral' ? 'active-neutral' : ''}" title="50/50 or no winner" onclick="toggleClipWinner('neutral', ${ev.id})">5</button>
-            <button class="row-win-btn ${wSide === 'away' ? 'active-away' : ''}" onclick="toggleClipWinner('away', ${ev.id})">${escapeHtml(away)}</button>
-          </div>
-        </td>
-        <td>
-          ${exitComp ? `<span class="compass-tag">${ev.compassKey} · ${exitComp.code}</span><span class="tactical-sub">${escapeHtml(tactical)}</span>` : '<span style="color:var(--muted); font-size:0.72rem;">—</span>'}
-        </td>
-        <td>
-          <input type="text" class="note-input" value="${escapeHtml(ev.note)}"
-                 placeholder="Note..."
-                 onfocus="selectedEventId=${ev.id}; updateReviewBarUI();"
-                 onchange="updateNote(${ev.id}, this.value)" />
-        </td>
-        <td>
-          <div class="row-actions">
-            <button class="icon-btn" title="Preview (${formatTime(bounds.start)}–${formatTime(bounds.end)})" onclick="previewClip(${ev.id})">▶</button>
-            <button class="icon-btn" title="Delete" onclick="deleteEvent(${ev.id})">✕</button>
-          </div>
-        </td>
-      `;
-      tbody.appendChild(tr);
-    });
-  }
-
-  function exportCSV() {
-    if (events.length === 0) {
-      showToast('No events to export');
-      return;
-    }
-    const normalized = getNormalizedEvents();
-    const chronological = [...normalized].reverse();
-    const rows = [
-      [
-        'Clip_Index', 'Video_ID', 'Quarter', 'Home_Kicking_Dir',
-        'Hit_Sec', 'Pre_Sec', 'Post_Sec', 'Start_Sec', 'End_Sec', 'Start_Time', 'End_Time',
-        'Event_Key', 'Origin_Key', 'Chord_Code', 'Event_Type', 'Side', 'Team',
-        'Origin_Code', 'Origin_Resolved', 'Boundary_Wing',
-        'Winner_Side', 'Winner_Team',
-        'Exit_Compass_Key', 'Exit_Compass_Code', 'Exit_Resolved_Zone',
-        'Notes', 'YouTube_DeepLink'
-      ]
-    ];
-
-    let playIdx = 0;
-    chronological.forEach((ev) => {
-      const q = ev.quarter || 'Q1';
-      const dir = qtrDirs[q] || 'R';
-      const kickDirDesc = dir === 'R' ? 'Right' : 'Left';
-      const team = getTeamLabel(ev.side);
-      const wSide = ev.winner || '';
-      const wTeam = wSide ? getTeamLabel(wSide) : '';
-      const bounds = getClipBounds(ev);
-
-      const origComp = ev.originKey ? COMPASS_MAP[ev.originKey] : null;
-      const origResolved = resolveOriginLabel(ev);
-      const chordCode = ev.key === 'QTR' ? 'QTR' : `${ev.key}${ev.originKey ? '-' + ev.originKey : ''}`;
-
-      const exitComp = ev.compassKey ? COMPASS_MAP[ev.compassKey] : null;
-      const exitResolved = resolveTacticalDirection(ev);
-      const deepLink = videoId ? `https://youtu.be/${videoId}?t=${Math.floor(bounds.start)}` : '';
-      const indexVal = ev.key === 'QTR' ? 'QTR' : (++playIdx);
-
-      rows.push([
-        indexVal,
-        videoId,
-        q,
-        kickDirDesc,
-        ev.rawTime,
-        bounds.pre,
-        bounds.post,
-        bounds.start,
-        bounds.end,
-        formatTime(bounds.start),
-        formatTime(bounds.end),
-        ev.key,
-        ev.originKey || '',
-        chordCode,
-        `"${ev.eventType.replace(/"/g, '""')}"`,
-        ev.side,
-        `"${team.replace(/"/g, '""')}"`,
-        origComp ? origComp.code : '',
-        `"${origResolved.replace(/"/g, '""')}"`,
-        ev.wingSide || '',
-        wSide,
-        `"${wTeam.replace(/"/g, '""')}"`,
-        ev.compassKey || '',
-        exitComp ? exitComp.code : '',
-        `"${exitResolved.replace(/"/g, '""')}"`,
-        `"${(ev.note || '').replace(/"/g, '""')}"`,
-        deepLink
-      ]);
-    });
-
-    const csv = rows.map(r => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `footytag_${videoId || 'match'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function formatTime(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    const hrs = Math.floor(s / 3600);
-    const mins = Math.floor((s % 3600) / 60);
-    const secs = s % 60;
-    if (hrs > 0) {
-      return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    }
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  }
-
-  function escapeHtml(str) {
-    return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function showToast(msg) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.classList.add('show');
-    clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
-  }
-
-  document.addEventListener('keydown', (e) => {
-    const tag = document.activeElement ? document.activeElement.tagName : '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-    if (['1','2','3','4','5','6','7','8','9'].includes(e.key)) {
-      e.preventDefault();
-      handleNumpad(e.key);
-    } else if (e.key === '0') {
-      e.preventDefault();
-      if (padMode === 'LOG' && pendingChordEventId !== null) {
-        cancelChord();
-      } else if (padMode === 'REVIEW' && selectedEventId) {
-        previewClip(selectedEventId, false);
-      }
-    } else if (e.key === '/') {
-      e.preventDefault();
-      toggleBoundaryWing('Far');
-    } else if (e.key === '.') {
-      e.preventDefault();
-      toggleBoundaryWing('Near');
-    } else if (e.key === '-' && padMode === 'REVIEW') {
-      e.preventDefault();
-      toggleClipWinner('home');
-    } else if ((e.key === '*' || e.key.toLowerCase() === 'n') && padMode === 'REVIEW') {
-      e.preventDefault();
-      toggleClipWinner('neutral');
-    } else if (e.key === '+' && padMode === 'REVIEW') {
-      e.preventDefault();
-      toggleClipWinner('away');
-    } else if (e.code === 'Space') {
-      e.preventDefault();
-      togglePlay();
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      seekRel(-3);
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      seekRel(3);
-    } else if (e.key.toLowerCase() === 'z') {
-      e.preventDefault();
-      undoLast();
-    }
-  });
-
-  initConfigUI();
-  renderTable();
-</script>
-</body>
-</html>
+      document.getElementById('
