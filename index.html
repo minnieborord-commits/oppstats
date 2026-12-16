@@ -16,17 +16,15 @@
     --green: #22c55e;
     --amber: #f59e0b;
     --red: #ef4444;
-    --purple: #a855f7;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background: var(--bg);
     color: var(--text);
-    height: 100vh;
+    min-height: 100vh;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
   }
   header {
     display: flex;
@@ -35,7 +33,7 @@
     padding: 10px 16px;
     background: var(--panel-alt);
     border-bottom: 1px solid var(--border);
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
   }
   .brand { font-weight: 800; font-size: 1.05rem; letter-spacing: 0.4px; color: var(--accent); }
@@ -48,7 +46,7 @@
     padding: 6px 10px;
     font-size: 0.85rem;
   }
-  input[type="text"] { width: 240px; }
+  input[type="text"] { width: 230px; }
   button {
     background: var(--panel);
     color: var(--text);
@@ -58,7 +56,6 @@
     font-size: 0.85rem;
     font-weight: 600;
     cursor: pointer;
-    transition: 0.15s;
   }
   button:hover { border-color: var(--accent); }
   button.primary { background: var(--accent); color: #0f172a; border-color: var(--accent); }
@@ -77,7 +74,6 @@
     border-right: 1px solid var(--border);
     padding: 12px;
     gap: 10px;
-    overflow-y: auto;
   }
   .video-wrap {
     position: relative;
@@ -87,8 +83,13 @@
     border-radius: 8px;
     overflow: hidden;
     border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 0.9rem;
   }
-  #player { width: 100%; height: 100%; }
+  #player { position: absolute; inset: 0; width: 100%; height: 100%; }
   .transport-bar {
     display: flex;
     align-items: center;
@@ -108,7 +109,7 @@
     padding: 12px;
   }
   .hud-banner {
-    font-size: 1rem;
+    font-size: 0.98rem;
     font-weight: 700;
     padding: 8px 12px;
     border-radius: 6px;
@@ -116,10 +117,7 @@
     border-left: 4px solid var(--accent);
     margin-bottom: 10px;
   }
-  .hud-banner.awaiting {
-    border-left-color: var(--amber);
-    color: var(--amber);
-  }
+  .hud-banner.awaiting { border-left-color: var(--amber); color: var(--amber); }
   .keymap-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -141,9 +139,537 @@
     border-radius: 4px;
     font-family: monospace;
     font-weight: 700;
-    font-size: 0.8rem;
   }
   .right-pane {
     display: flex;
     flex-direction: column;
-    min-height: 0;
+    background: var(--panel-alt);
+    min-height: 300px;
+  }
+  .log-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--panel);
+  }
+  .log-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .event-row {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: grid;
+    grid-template-columns: 68px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.84rem;
+    cursor: pointer;
+  }
+  .event-row.selected { border-color: var(--amber); background: #27201c; }
+  .event-row.pending { border-left: 3px solid var(--muted); }
+  .event-row.resolved { border-left: 3px solid var(--green); }
+  .ts { font-family: monospace; color: var(--accent); font-weight: 700; }
+  .title-line { font-weight: 700; }
+  .sub-line { font-size: 0.76rem; color: var(--muted); }
+  .badge {
+    font-size: 0.72rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+  }
+  .badge.home { color: var(--green); border-color: var(--green); }
+  .badge.away { color: var(--red); border-color: var(--red); }
+  .badge.neutral { color: var(--amber); border-color: var(--amber); }
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">FOOTYTAG // 2-PASS</div>
+  <div class="controls">
+    <input type="text" id="ytUrl" placeholder="Paste YouTube URL or Video ID..." />
+    <button class="primary" onclick="loadVideo()">Load</button>
+    <select id="quarterSelect">
+      <option value="Q1">Q1</option>
+      <option value="Q2">Q2</option>
+      <option value="Q3">Q3</option>
+      <option value="Q4">Q4</option>
+    </select>
+    <button id="dirToggle" onclick="toggleHomeDir()">Home Kicks: L → R</button>
+    <button id="pass1Btn" class="active-pass1" onclick="setPass(1)">PASS 1: Events</button>
+    <button id="pass2Btn" onclick="setPass(2)">PASS 2: Outcomes</button>
+    <button onclick="exportCSV()">Export CSV</button>
+    <button class="danger" onclick="clearEvents()">Clear</button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="left-pane">
+    <div class="video-wrap">
+      <span>Paste a YouTube link above and click Load</span>
+      <div id="player"></div>
+    </div>
+
+    <div class="transport-bar">
+      <div>
+        <button onclick="seekRel(-5)">-5s [←]</button>
+        <button onclick="togglePlay()">Play/Pause [Space]</button>
+        <button onclick="seekRel(5)">+5s [→]</button>
+      </div>
+      <div>
+        Speed:
+        <button onclick="setRate(1)">1x</button>
+        <button onclick="setRate(1.5)">1.5x</button>
+        <button onclick="setRate(2)">2x</button>
+        <span id="rateLabel" style="margin-left:6px;color:var(--accent);font-weight:700;">1x</span>
+      </div>
+    </div>
+
+    <div class="hud">
+      <div id="hudBanner" class="hud-banner">PASS 1 READY — Tap Numpad to log event</div>
+      <div id="keymapContainer" class="keymap-grid"></div>
+    </div>
+  </div>
+
+  <div class="right-pane">
+    <div class="log-header">
+      <span style="font-weight:700;font-size:0.9rem;">Tagged Events (<span id="countLabel">0</span>)</span>
+      <span style="font-size:0.78rem;color:var(--muted);">Click row to seek • [Del] removes</span>
+    </div>
+    <div id="logList" class="log-list"></div>
+  </div>
+</div>
+
+<script>
+  let player = null;
+  let ytReady = false;
+  let pendingVideoId = null;
+  let currentPass = 1;
+  let homeKicksRight = true;
+  let events = [];
+  let selectedId = null;
+  let inputState = { step: 'IDLE' };
+
+  try {
+    const raw = JSON.parse(localStorage.getItem('footytag_events_v2') || '[]');
+    if (Array.isArray(raw)) events = raw.filter(e => e && typeof e === 'object');
+  } catch (err) {
+    events = [];
+  }
+
+  const ZONES = {
+    '7': 'Left Deep',   '8': 'Center Deep',   '9': 'Right Deep',
+    '4': 'Left Mid',    '5': 'Corridor',      '6': 'Right Mid',
+    '1': 'Left Shallow','2': 'Center Shallow','3': 'Right Shallow'
+  };
+
+  const COMPASS = {
+    '7': 'NW (Up-Left)',  '8': 'N (Forward)',  '9': 'NE (Up-Right)',
+    '4': 'W (Left)',      '5': 'Center/Hold',  '6': 'E (Right)',
+    '1': 'SW (Back-Left)','2': 'S (Backward)', '3': 'SE (Back-Right)'
+  };
+
+  window.onYouTubeIframeAPIReady = function() {
+    ytReady = true;
+    if (pendingVideoId) createPlayer(pendingVideoId);
+  };
+
+  function createPlayer(videoId) {
+    if (player && player.loadVideoById) {
+      player.loadVideoById(videoId);
+      return;
+    }
+    player = new YT.Player('player', {
+      height: '100%',
+      width: '100%',
+      videoId: videoId,
+      playerVars: { rel: 0, modestbranding: 1, playsinline: 1 }
+    });
+  }
+
+  function extractVideoId(input) {
+    const trimmed = (input || '').trim();
+    const reg = /(?:v=|\/embed\/|youtu\.be\/|\/v\/|\/shorts\/)([a-zA-Z0-9_-]{11})/;
+    const match = trimmed.match(reg);
+    return match ? match[1] : (trimmed.length === 11 ? trimmed : null);
+  }
+
+  function loadVideo() {
+    const id = extractVideoId(document.getElementById('ytUrl').value);
+    if (!id) return;
+    if (ytReady && window.YT && window.YT.Player) {
+      createPlayer(id);
+    } else {
+      pendingVideoId = id;
+    }
+  }
+
+  function togglePlay() {
+    if (!player || !player.getPlayerState) return;
+    player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo();
+  }
+
+  function seekRel(sec) {
+    if (!player || !player.getCurrentTime) return;
+    player.seekTo(Math.max(0, player.getCurrentTime() + sec), true);
+  }
+
+  function setRate(rate) {
+    if (!player || !player.setPlaybackRate) return;
+    player.setPlaybackRate(rate);
+    document.getElementById('rateLabel').textContent = rate + 'x';
+  }
+
+  function toggleHomeDir() {
+    homeKicksRight = !homeKicksRight;
+    document.getElementById('dirToggle').textContent = homeKicksRight ? 'Home Kicks: L → R' : 'Home Kicks: R → L';
+    renderHUD();
+    renderEvents();
+  }
+
+  function setPass(passNum) {
+    currentPass = passNum;
+    inputState = { step: 'IDLE' };
+    document.getElementById('pass1Btn').className = passNum === 1 ? 'active-pass1' : '';
+    document.getElementById('pass2Btn').className = passNum === 2 ? 'active-pass2' : '';
+
+    if (passNum === 2 && events.length > 0) {
+      const firstUnresolved = events.find(e => !e.outcomeLabel);
+      selectEvent((firstUnresolved || events[0]).id, true);
+    }
+    renderHUD();
+    renderEvents();
+  }
+
+  function formatTime(sec) {
+    const s = Math.floor(Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function resolveTeamLabel(key456) {
+    if (key456 === '5') return { team: 'Neutral' };
+    if (key456 === '4') return { team: homeKicksRight ? 'Home' : 'Away' };
+    return { team: homeKicksRight ? 'Away' : 'Home' };
+  }
+
+  function isStoppageType(type) {
+    return type === 'Centre Bounce' || type === 'Ball Up' || type === 'Boundary Throw-in';
+  }
+
+  function saveEvents() {
+    try { localStorage.setItem('footytag_events_v2', JSON.stringify(events)); } catch (e) {}
+  }
+
+  function addEvent(type, extra = {}) {
+    const t = extra.time !== undefined ? extra.time : (player && player.getCurrentTime ? player.getCurrentTime() : 0);
+    const ev = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      quarter: document.getElementById('quarterSelect').value,
+      time: Number((Number(t) || 0).toFixed(1)),
+      type,
+      entrySide: extra.entrySide || '',
+      zone: extra.zone || '',
+      outcomeKey: '',
+      outcomeLabel: '',
+      teamWinner: '',
+      exitCompass: ''
+    };
+    events.push(ev);
+    events.sort((a, b) => a.time - b.time);
+    selectedId = ev.id;
+    saveEvents();
+    renderEvents();
+  }
+
+  function selectEvent(id, seek = true) {
+    selectedId = id;
+    inputState = { step: 'IDLE' };
+    const ev = events.find(e => e.id === id);
+    if (ev && seek && player && player.seekTo) {
+      player.seekTo(Math.max(0, ev.time - 2), true);
+    }
+    renderHUD();
+    renderEvents();
+  }
+
+  function advanceToNextEvent() {
+    const idx = events.findIndex(e => e.id === selectedId);
+    if (idx >= 0 && idx + 1 < events.length) {
+      selectEvent(events[idx + 1].id, true);
+    } else {
+      inputState = { step: 'IDLE' };
+      renderHUD();
+      renderEvents();
+    }
+  }
+
+  function handleNumpadDigit(digit) {
+    if (currentPass === 1) {
+      if (inputState.step === 'P1_ZONE') {
+        addEvent(inputState.type, {
+          time: inputState.time,
+          entrySide: inputState.side,
+          zone: ZONES[digit]
+        });
+        inputState = { step: 'IDLE' };
+        renderHUD();
+        return;
+      }
+
+      const now = player && player.getCurrentTime ? player.getCurrentTime() : 0;
+      if (digit === '5') addEvent('Centre Bounce', { time: now });
+      else if (digit === '4') addEvent('Ball Up', { time: now });
+      else if (digit === '6') addEvent('Boundary Throw-in', { time: now });
+      else if (digit === '7' || digit === '9') {
+        inputState = { step: 'P1_ZONE', type: 'Forward Entry', side: digit === '7' ? 'Left Goal' : 'Right Goal', time: now };
+      } else if (digit === '1' || digit === '3') {
+        inputState = { step: 'P1_ZONE', type: 'Kick-in', side: digit === '1' ? 'Left Def' : 'Right Def', time: now };
+      }
+      renderHUD();
+      return;
+    }
+
+    if (currentPass === 2) {
+      const ev = events.find(e => e.id === selectedId);
+      if (!ev) return;
+
+      if (inputState.step === 'P2_COMPASS') {
+        const resolved = resolveTeamLabel(inputState.outcomeKey);
+        ev.outcomeKey = inputState.outcomeKey;
+        ev.teamWinner = resolved.team;
+        ev.outcomeLabel = `Clearance (${resolved.team})`;
+        ev.exitCompass = COMPASS[digit];
+        saveEvents();
+        advanceToNextEvent();
+        return;
+      }
+
+      if (digit === '4' || digit === '5' || digit === '6') {
+        if (isStoppageType(ev.type)) {
+          if (digit === '5') {
+            ev.outcomeKey = '5';
+            ev.teamWinner = 'Neutral';
+            ev.outcomeLabel = 'Repeat Stoppage / Neutral';
+            ev.exitCompass = '';
+            saveEvents();
+            advanceToNextEvent();
+          } else {
+            inputState = { step: 'P2_COMPASS', outcomeKey: digit };
+            renderHUD();
+          }
+        } else {
+          const resolved = resolveTeamLabel(digit);
+          ev.outcomeKey = digit;
+          ev.teamWinner = resolved.team;
+          ev.exitCompass = '';
+
+          if (digit === '5') {
+            ev.outcomeLabel = 'Stoppage / Neutral Spoil';
+          } else if (ev.type === 'Forward Entry') {
+            const attackingLtoR = ev.entrySide === 'Right Goal';
+            const retained = (attackingLtoR && digit === '4') || (!attackingLtoR && digit === '6');
+            ev.outcomeLabel = retained ? `Mark / Retained (${resolved.team})` : `Turnover (${resolved.team})`;
+          } else if (ev.type === 'Kick-in') {
+            const kickingLtoR = ev.entrySide === 'Left Def';
+            const retained = (kickingLtoR && digit === '4') || (!kickingLtoR && digit === '6');
+            ev.outcomeLabel = retained ? `Retained (${resolved.team})` : `Turnover (${resolved.team})`;
+          }
+          saveEvents();
+          advanceToNextEvent();
+        }
+      }
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
+    let digit = null;
+    if (e.code && e.code.startsWith('Numpad') && e.code.length === 7) {
+      const d = e.code.slice(6);
+      if (d >= '1' && d <= '9') digit = d;
+    } else if (e.key >= '1' && e.key <= '9') {
+      digit = e.key;
+    }
+
+    if (digit) {
+      e.preventDefault();
+      handleNumpadDigit(digit);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      inputState = { step: 'IDLE' };
+      renderHUD();
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      seekRel(-5);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      seekRel(5);
+    } else if (e.key === 'ArrowUp' && currentPass === 2) {
+      e.preventDefault();
+      const idx = events.findIndex(ev => ev.id === selectedId);
+      if (idx > 0) selectEvent(events[idx - 1].id, true);
+    } else if (e.key === 'ArrowDown' && currentPass === 2) {
+      e.preventDefault();
+      const idx = events.findIndex(ev => ev.id === selectedId);
+      if (idx >= 0 && idx + 1 < events.length) selectEvent(events[idx + 1].id, true);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+      e.preventDefault();
+      deleteEvent(selectedId);
+    }
+  });
+
+  function renderHUD() {
+    const banner = document.getElementById('hudBanner');
+    const grid = document.getElementById('keymapContainer');
+
+    if (currentPass === 1) {
+      if (inputState.step === 'P1_ZONE') {
+        banner.className = 'hud-banner awaiting';
+        banner.textContent = `AWAITING ZONE [1–9] for ${inputState.type} (${inputState.side}) — [Esc] Cancel`;
+        grid.innerHTML = ['7','8','9','4','5','6','1','2','3'].map(k =>
+          `<div class="key-card"><span>${ZONES[k]}</span><span class="kbd">${k}</span></div>`
+        ).join('');
+      } else {
+        banner.className = 'hud-banner';
+        banner.textContent = 'PASS 1: Event & Location Logging';
+        grid.innerHTML = `
+          <div class="key-card"><span>Fwd Entry (Left)</span><span class="kbd">7 + Zone</span></div>
+          <div class="key-card"><span>—</span><span class="kbd">8</span></div>
+          <div class="key-card"><span>Fwd Entry (Right)</span><span class="kbd">9 + Zone</span></div>
+          <div class="key-card"><span>Ball Up</span><span class="kbd">4</span></div>
+          <div class="key-card"><span>Centre Bounce</span><span class="kbd">5</span></div>
+          <div class="key-card"><span>Boundary Throw-in</span><span class="kbd">6</span></div>
+          <div class="key-card"><span>Kick-in (Left)</span><span class="kbd">1 + Zone</span></div>
+          <div class="key-card"><span>—</span><span class="kbd">2</span></div>
+          <div class="key-card"><span>Kick-in (Right)</span><span class="kbd">3 + Zone</span></div>
+        `;
+      }
+    } else {
+      const ev = events.find(e => e.id === selectedId);
+      const t4 = resolveTeamLabel('4').team;
+      const t6 = resolveTeamLabel('6').team;
+
+      if (!ev) {
+        banner.className = 'hud-banner';
+        banner.textContent = 'PASS 2: No event selected (log events in Pass 1 first)';
+        grid.innerHTML = '';
+        return;
+      }
+
+      if (inputState.step === 'P2_COMPASS') {
+        banner.className = 'hud-banner awaiting';
+        banner.textContent = `STOPPAGE EXIT COMPASS [1–9] — Clearance direction ([Esc] Cancel)`;
+        grid.innerHTML = ['7','8','9','4','5','6','1','2','3'].map(k =>
+          `<div class="key-card"><span>${COMPASS[k]}</span><span class="kbd">${k}</span></div>`
+        ).join('');
+      } else {
+        banner.className = 'hud-banner';
+        const needsCompass = isStoppageType(ev.type) ? ' (+ Compass)' : ' (1-Tap)';
+        banner.textContent = `PASS 2 [${formatTime(ev.time)} ${ev.type}]: Tap 4, 5, or 6${needsCompass}`;
+        grid.innerHTML = `
+          <div class="key-card"><span>${t4} (L→R Team)</span><span class="kbd">4</span></div>
+          <div class="key-card"><span>Neutral / Stoppage</span><span class="kbd">5</span></div>
+          <div class="key-card"><span>${t6} (R→L Team)</span><span class="kbd">6</span></div>
+        `;
+      }
+    }
+  }
+
+  function deleteEvent(id) {
+    events = events.filter(e => e.id !== id);
+    if (selectedId === id) selectedId = events[0] ? events[0].id : null;
+    saveEvents();
+    renderEvents();
+    renderHUD();
+  }
+
+  function clearEvents() {
+    if (!confirm('Clear all tagged events?')) return;
+    events = [];
+    selectedId = null;
+    saveEvents();
+    renderEvents();
+    renderHUD();
+  }
+
+  function renderEvents() {
+    const list = document.getElementById('logList');
+    document.getElementById('countLabel').textContent = events.length;
+
+    list.innerHTML = events.map(ev => {
+      const isSelected = ev.id === selectedId;
+      const statusClass = ev.outcomeLabel ? 'resolved' : 'pending';
+      const badgeClass = ev.teamWinner === 'Home' ? 'home' : (ev.teamWinner === 'Away' ? 'away' : 'neutral');
+      const locText = [ev.entrySide, ev.zone].filter(Boolean).join(' • ');
+      const outText = ev.outcomeLabel
+        ? `${ev.outcomeLabel}${ev.exitCompass ? ' → ' + ev.exitCompass : ''}`
+        : 'Awaiting Pass 2';
+
+      return `
+        <div class="event-row ${statusClass} ${isSelected ? 'selected' : ''}" onclick="selectEvent('${ev.id}', true)">
+          <div class="ts">${ev.quarter || 'Q1'} ${formatTime(ev.time)}</div>
+          <div class="meta">
+            <div class="title-line">${ev.type || 'Event'} ${locText ? `<span style="color:var(--muted);font-weight:400;">(${locText})</span>` : ''}</div>
+            <div class="sub-line">${outText}</div>
+          </div>
+          <div>
+            ${ev.outcomeLabel ? `<span class="badge ${badgeClass}">${ev.teamWinner}</span>` : `<span class="badge">P1</span>`}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function exportCSV() {
+    const headers = ['Quarter', 'Timestamp', 'Seconds', 'Event_Type', 'Entry_Side', 'Zone', 'Outcome_Key', 'Team_Winner', 'Outcome', 'Exit_Compass'];
+    const rows = events.map(e => [
+      e.quarter || '',
+      formatTime(e.time),
+      e.time,
+      `"${e.type || ''}"`,
+      `"${e.entrySide || ''}"`,
+      `"${e.zone || ''}"`,
+      e.outcomeKey || '',
+      `"${e.teamWinner || ''}"`,
+      `"${e.outcomeLabel || ''}"`,
+      `"${e.exitCompass || ''}"`
+    ].join(','));
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `footytag_${document.getElementById('quarterSelect').value}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  renderHUD();
+  renderEvents();
+</script>
+<script src="https://www.youtube.com/iframe_api" async></script>
+</body>
+</html>
