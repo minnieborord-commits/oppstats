@@ -148,6 +148,7 @@
     flex-direction: column;
     background: var(--panel-alt);
     min-height: 300px;
+    max-height: calc(100vh - 58px);
   }
   .log-header {
     padding: 10px 14px;
@@ -156,6 +157,8 @@
     justify-content: space-between;
     align-items: center;
     background: var(--panel);
+    gap: 8px;
+    flex-wrap: wrap;
   }
   .log-list {
     flex: 1;
@@ -164,6 +167,18 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+  }
+  .group-divider {
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--accent);
+    background: #131c31;
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 5px;
+    margin-top: 4px;
   }
   .event-row {
     background: var(--panel);
@@ -197,6 +212,7 @@
   .badge.neutral { color: var(--amber); border-color: var(--amber); }
   @media (max-width: 900px) {
     .main { grid-template-columns: 1fr; }
+    .right-pane { max-height: none; }
   }
 </style>
 </head>
@@ -277,7 +293,17 @@
   <div class="right-pane">
     <div class="log-header">
       <span style="font-weight:700;font-size:0.9rem;">Tagged Events (<span id="countLabel">0</span>)</span>
-      <span style="font-size:0.78rem;color:var(--muted);">Click row to seek • [Del] removes</span>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <label style="font-size:0.76rem;color:var(--muted);">View:</label>
+        <select id="sortModeSelect" onchange="changeSortMode()">
+          <option value="time_desc">Newest First (Time ↓)</option>
+          <option value="time_asc">Chronological (Time ↑)</option>
+          <option value="group_type">Group by Event Type</option>
+          <option value="group_quarter">Group by Quarter</option>
+          <option value="pending_first">Unresolved First</option>
+          <option value="group_outcome">Group by Outcome</option>
+        </select>
+      </div>
     </div>
     <div id="logList" class="log-list"></div>
   </div>
@@ -288,7 +314,8 @@
   let ytReady = false;
   let pendingVideoId = null;
   let currentPass = 1;
-  let homeKicksRight = true;
+  let sortMode = 'time_desc'; // Pass 1 default: newest first
+  let homeKicksRight = true; // true: Home L->R (6=Home, 4=Away); false: Home R->L (4=Home, 6=Away)
   let events = [];
   let selectedId = null;
   let inputState = { step: 'IDLE' };
@@ -437,15 +464,57 @@
     postEl.textContent = `${post}s`;
   }
 
+  function changeSortMode() {
+    sortMode = document.getElementById('sortModeSelect').value;
+    renderEvents();
+  }
+
+  function getOrderedEvents() {
+    const list = [...events];
+    const qOrder = { Q1: 1, Q2: 2, Q3: 3, Q4: 4 };
+    const cmpTimeAsc = (a, b) => (qOrder[a.quarter] || 9) - (qOrder[b.quarter] || 9) || a.time - b.time;
+    const cmpTimeDesc = (a, b) => (qOrder[b.quarter] || 9) - (qOrder[a.quarter] || 9) || b.time - a.time;
+
+    if (sortMode === 'time_desc') {
+      return list.sort(cmpTimeDesc);
+    }
+    if (sortMode === 'time_asc') {
+      return list.sort(cmpTimeAsc);
+    }
+    if (sortMode === 'group_type') {
+      return list.sort((a, b) => (a.type || '').localeCompare(b.type || '') || cmpTimeAsc(a, b));
+    }
+    if (sortMode === 'group_quarter') {
+      return list.sort(cmpTimeAsc);
+    }
+    if (sortMode === 'pending_first') {
+      return list.sort((a, b) => Number(Boolean(a.outcomeLabel)) - Number(Boolean(b.outcomeLabel)) || cmpTimeAsc(a, b));
+    }
+    if (sortMode === 'group_outcome') {
+      return list.sort((a, b) => (a.outcomeCategory || 'ZZZ').localeCompare(b.outcomeCategory || 'ZZZ') || cmpTimeAsc(a, b));
+    }
+    return list;
+  }
+
   function setPass(passNum) {
     currentPass = passNum;
     inputState = { step: 'IDLE' };
     document.getElementById('pass1Btn').className = passNum === 1 ? 'active-pass1' : '';
     document.getElementById('pass2Btn').className = passNum === 2 ? 'active-pass2' : '';
 
-    if (passNum === 2 && events.length > 0) {
-      const firstUnresolved = events.find(e => !e.outcomeLabel);
-      selectEvent((firstUnresolved || events[0]).id, true);
+    if (passNum === 1) {
+      sortMode = 'time_desc';
+      document.getElementById('sortModeSelect').value = 'time_desc';
+    } else {
+      if (sortMode === 'time_desc') {
+        sortMode = 'time_asc';
+        document.getElementById('sortModeSelect').value = 'time_asc';
+      }
+      const ordered = getOrderedEvents();
+      if (ordered.length > 0) {
+        const firstUnresolved = ordered.find(e => !e.outcomeLabel);
+        selectEvent((firstUnresolved || ordered[0]).id, true);
+      }
     }
     renderHUD();
     renderEvents();
@@ -458,10 +527,22 @@
     return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   }
 
-  function resolveTeamLabel(key456) {
-    if (key456 === '5') return { team: 'Neutral' };
-    if (key456 === '4') return { team: homeKicksRight ? 'Home' : 'Away' };
-    return { team: homeKicksRight ? 'Away' : 'Home' };
+  // Direction of winning team:
+  // 4 = Team kicking Left (R -> L)
+  // 6 = Team kicking Right (L -> R)
+  // 5 = Neutral
+  function resolveDirectionWinner(key456) {
+    if (key456 === '5') return { team: 'Neutral', dirLabel: 'Neutral' };
+    if (key456 === '4') {
+      return {
+        team: homeKicksRight ? 'Away' : 'Home',
+        dirLabel: '← Left (R→L)'
+      };
+    }
+    return {
+      team: homeKicksRight ? 'Home' : 'Away',
+      dirLabel: 'Right → (L→R)'
+    };
   }
 
   function isStoppageType(type) {
@@ -485,12 +566,12 @@
       entrySide: extra.entrySide || '',
       zone: extra.zone || '',
       outcomeKey: '',
+      outcomeCategory: '',
       outcomeLabel: '',
       teamWinner: '',
       exitCompass: ''
     };
     events.push(ev);
-    events.sort((a, b) => a.time - b.time);
     selectedId = ev.id;
     saveEvents();
     updateSelectedTimingUI();
@@ -512,9 +593,10 @@
   }
 
   function advanceToNextEvent() {
-    const idx = events.findIndex(e => e.id === selectedId);
-    if (idx >= 0 && idx + 1 < events.length) {
-      selectEvent(events[idx + 1].id, true);
+    const ordered = getOrderedEvents();
+    const idx = ordered.findIndex(e => e.id === selectedId);
+    if (idx >= 0 && idx + 1 < ordered.length) {
+      selectEvent(ordered[idx + 1].id, true);
     } else {
       inputState = { step: 'IDLE' };
       renderHUD();
@@ -556,10 +638,11 @@
       if (!ev) return;
 
       if (inputState.step === 'P2_COMPASS') {
-        const resolved = resolveTeamLabel(inputState.outcomeKey);
+        const resolved = resolveDirectionWinner(inputState.outcomeKey);
         ev.outcomeKey = inputState.outcomeKey;
         ev.teamWinner = resolved.team;
-        ev.outcomeLabel = `Clearance (${resolved.team})`;
+        ev.outcomeCategory = 'Clearance';
+        ev.outcomeLabel = `Clearance (${resolved.team} ${resolved.dirLabel})`;
         ev.exitCompass = COMPASS[digit];
         saveEvents();
         advanceToNextEvent();
@@ -571,6 +654,7 @@
           if (digit === '5') {
             ev.outcomeKey = '5';
             ev.teamWinner = 'Neutral';
+            ev.outcomeCategory = 'Neutral / Stoppage';
             ev.outcomeLabel = 'Repeat Stoppage / Neutral';
             ev.exitCompass = '';
             saveEvents();
@@ -580,21 +664,26 @@
             renderHUD();
           }
         } else {
-          const resolved = resolveTeamLabel(digit);
+          const resolved = resolveDirectionWinner(digit);
           ev.outcomeKey = digit;
           ev.teamWinner = resolved.team;
           ev.exitCompass = '';
 
           if (digit === '5') {
+            ev.outcomeCategory = 'Neutral / Stoppage';
             ev.outcomeLabel = 'Stoppage / Neutral Spoil';
           } else if (ev.type === 'Forward Entry') {
-            const attackingLtoR = ev.entrySide === 'Right Goal';
-            const retained = (attackingLtoR && digit === '4') || (!attackingLtoR && digit === '6');
-            ev.outcomeLabel = retained ? `Mark / Retained (${resolved.team})` : `Turnover (${resolved.team})`;
+            // Attacking Right Goal = team kicking Right (6); Attacking Left Goal = team kicking Left (4)
+            const retained = (ev.entrySide === 'Right Goal' && digit === '6') ||
+                             (ev.entrySide === 'Left Goal' && digit === '4');
+            ev.outcomeCategory = retained ? 'Mark / Retained' : 'Turnover';
+            ev.outcomeLabel = `${ev.outcomeCategory} (${resolved.team} ${resolved.dirLabel})`;
           } else if (ev.type === 'Kick-in') {
-            const kickingLtoR = ev.entrySide === 'Left Def';
-            const retained = (kickingLtoR && digit === '4') || (!kickingLtoR && digit === '6');
-            ev.outcomeLabel = retained ? `Retained (${resolved.team})` : `Turnover (${resolved.team})`;
+            // Kick-in from Left Def kicks Right (6); Kick-in from Right Def kicks Left (4)
+            const retained = (ev.entrySide === 'Left Def' && digit === '6') ||
+                             (ev.entrySide === 'Right Def' && digit === '4');
+            ev.outcomeCategory = retained ? 'Mark / Retained' : 'Turnover';
+            ev.outcomeLabel = `${ev.outcomeCategory} (${resolved.team} ${resolved.dirLabel})`;
           }
           saveEvents();
           advanceToNextEvent();
@@ -634,12 +723,14 @@
       seekRel(5);
     } else if (e.key === 'ArrowUp' && currentPass === 2) {
       e.preventDefault();
-      const idx = events.findIndex(ev => ev.id === selectedId);
-      if (idx > 0) selectEvent(events[idx - 1].id, true);
+      const ordered = getOrderedEvents();
+      const idx = ordered.findIndex(ev => ev.id === selectedId);
+      if (idx > 0) selectEvent(ordered[idx - 1].id, true);
     } else if (e.key === 'ArrowDown' && currentPass === 2) {
       e.preventDefault();
-      const idx = events.findIndex(ev => ev.id === selectedId);
-      if (idx >= 0 && idx + 1 < events.length) selectEvent(events[idx + 1].id, true);
+      const ordered = getOrderedEvents();
+      const idx = ordered.findIndex(ev => ev.id === selectedId);
+      if (idx >= 0 && idx + 1 < ordered.length) selectEvent(ordered[idx + 1].id, true);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
       e.preventDefault();
       deleteEvent(selectedId);
@@ -660,7 +751,7 @@
         ).join('');
       } else {
         banner.className = 'hud-banner';
-        banner.textContent = 'PASS 1: Event & Location Logging';
+        banner.textContent = 'PASS 1: Event & Location Logging (Newest First)';
         grid.innerHTML = `
           <div class="key-card"><span>Fwd Entry (Left)</span><span class="kbd">7 + Zone</span></div>
           <div class="key-card"><span>—</span><span class="kbd">8</span></div>
@@ -675,8 +766,8 @@
       }
     } else {
       const ev = events.find(e => e.id === selectedId);
-      const t4 = resolveTeamLabel('4').team;
-      const t6 = resolveTeamLabel('6').team;
+      const t4 = resolveDirectionWinner('4').team;
+      const t6 = resolveDirectionWinner('6').team;
 
       if (!ev) {
         banner.className = 'hud-banner';
@@ -694,11 +785,26 @@
       } else {
         banner.className = 'hud-banner';
         const needsCompass = isStoppageType(ev.type) ? ' (+ Compass)' : ' (1-Tap)';
-        banner.textContent = `PASS 2 [${formatTime(ev.time)} ${ev.type}]: Tap 4, 5, or 6${needsCompass}`;
+        banner.textContent = `PASS 2 [${formatTime(ev.time)} ${ev.type}]: Direction of Winning Team${needsCompass}`;
+
+        let label4 = `← Left (${t4})`;
+        let label6 = `Right → (${t6})`;
+
+        if (ev.type === 'Forward Entry') {
+          label4 = ev.entrySide === 'Left Goal' ? `← Mark (${t4})` : `← Turnover (${t4})`;
+          label6 = ev.entrySide === 'Right Goal' ? `Right → Mark (${t6})` : `Right → Turnover (${t6})`;
+        } else if (ev.type === 'Kick-in') {
+          label4 = ev.entrySide === 'Right Def' ? `← Retained (${t4})` : `← Turnover (${t4})`;
+          label6 = ev.entrySide === 'Left Def' ? `Right → Retained (${t6})` : `Right → Turnover (${t6})`;
+        } else {
+          label4 = `← Clearance (${t4})`;
+          label6 = `Right → Clearance (${t6})`;
+        }
+
         grid.innerHTML = `
-          <div class="key-card"><span>${t4} (L→R Team)</span><span class="kbd">4</span></div>
+          <div class="key-card"><span>${label4}</span><span class="kbd">4</span></div>
           <div class="key-card"><span>Neutral / Stoppage</span><span class="kbd">5</span></div>
-          <div class="key-card"><span>${t6} (R→L Team)</span><span class="kbd">6</span></div>
+          <div class="key-card"><span>${label6}</span><span class="kbd">6</span></div>
         `;
       }
     }
@@ -706,7 +812,10 @@
 
   function deleteEvent(id) {
     events = events.filter(e => e.id !== id);
-    if (selectedId === id) selectedId = events[0] ? events[0].id : null;
+    if (selectedId === id) {
+      const ordered = getOrderedEvents();
+      selectedId = ordered[0] ? ordered[0].id : null;
+    }
     saveEvents();
     updateSelectedTimingUI();
     renderEvents();
@@ -723,11 +832,28 @@
     renderHUD();
   }
 
+  function getGroupKey(ev) {
+    if (sortMode === 'group_type') return ev.type || 'Other';
+    if (sortMode === 'group_quarter') return ev.quarter || 'Q1';
+    if (sortMode === 'group_outcome') return ev.outcomeCategory || 'Awaiting Pass 2';
+    return null;
+  }
+
   function renderEvents() {
     const list = document.getElementById('logList');
     document.getElementById('countLabel').textContent = events.length;
 
-    list.innerHTML = events.map(ev => {
+    const ordered = getOrderedEvents();
+    let lastGroup = null;
+
+    list.innerHTML = ordered.map(ev => {
+      const grp = getGroupKey(ev);
+      let dividerHtml = '';
+      if (grp && grp !== lastGroup) {
+        lastGroup = grp;
+        dividerHtml = `<div class="group-divider">${grp}</div>`;
+      }
+
       const isSelected = ev.id === selectedId;
       const statusClass = ev.outcomeLabel ? 'resolved' : 'pending';
       const badgeClass = ev.teamWinner === 'Home' ? 'home' : (ev.teamWinner === 'Away' ? 'away' : 'neutral');
@@ -743,6 +869,7 @@
         : 'Awaiting Pass 2';
 
       return `
+        ${dividerHtml}
         <div class="event-row ${statusClass} ${isSelected ? 'selected' : ''}" onclick="selectEvent('${ev.id}', true)">
           <div>
             <div class="ts">${ev.quarter || 'Q1'} ${formatTime(ev.time)}</div>
@@ -764,9 +891,10 @@
     const headers = [
       'Quarter', 'Timestamp', 'Seconds', 'Pre_Sec', 'Post_Sec',
       'Clip_Start_Sec', 'Clip_End_Sec', 'Event_Type', 'Entry_Side',
-      'Zone', 'Outcome_Key', 'Team_Winner', 'Outcome', 'Exit_Compass'
+      'Zone', 'Outcome_Key', 'Team_Winner', 'Outcome_Category', 'Outcome_Detail', 'Exit_Compass'
     ];
-    const rows = events.map(e => {
+    const ordered = getOrderedEvents();
+    const rows = ordered.map(e => {
       const def = categoryWindows[e.type] || { pre: 3, post: 7 };
       const pre = e.preSec !== undefined ? e.preSec : def.pre;
       const post = e.postSec !== undefined ? e.postSec : def.post;
@@ -785,9 +913,10 @@
         `"${e.zone || ''}"`,
         e.outcomeKey || '',
         `"${e.teamWinner || ''}"`,
+        `"${e.outcomeCategory || ''}"`,
         `"${e.outcomeLabel || ''}"`,
         `"${e.exitCompass || ''}"`
-      ].join(',');
+      ].join(','));
     });
 
     const csv = [headers.join(','), ...rows].join('\n');
