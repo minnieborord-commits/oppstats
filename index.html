@@ -46,8 +46,8 @@
     padding: 6px 10px;
     font-size: 0.85rem;
   }
-  input[type="text"] { width: 220px; }
-  input[type="number"] { width: 56px; padding: 4px 6px; text-align: center; }
+  input[type="text"] { width: 210px; }
+  input[type="number"] { width: 54px; padding: 4px 6px; text-align: center; }
   button {
     background: var(--panel);
     color: var(--text);
@@ -66,7 +66,7 @@
   button.mini { padding: 3px 7px; font-size: 0.76rem; }
   .main {
     display: grid;
-    grid-template-columns: 1.45fr 1fr;
+    grid-template-columns: 1.48fr 1fr;
     flex: 1;
     min-height: 0;
   }
@@ -112,7 +112,7 @@
     padding: 12px;
   }
   .hud-banner {
-    font-size: 0.96rem;
+    font-size: 0.95rem;
     font-weight: 700;
     padding: 8px 12px;
     border-radius: 6px;
@@ -121,27 +121,57 @@
     margin-bottom: 10px;
   }
   .hud-banner.awaiting { border-left-color: var(--amber); color: var(--amber); }
+  .hud-body {
+    display: grid;
+    grid-template-columns: 1fr 250px;
+    gap: 12px;
+    align-items: center;
+  }
+  .hud-body.no-diagram {
+    grid-template-columns: 1fr;
+  }
   .keymap-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
   }
   .key-card {
     background: var(--panel-alt);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 7px 9px;
+    padding: 7px 8px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 4px;
+    cursor: pointer;
   }
+  .key-card:hover { border-color: var(--accent); }
   .kbd {
     background: var(--border);
     padding: 2px 6px;
     border-radius: 4px;
     font-family: monospace;
     font-weight: 700;
+    flex-shrink: 0;
+  }
+  .diagram-box {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .diagram-caption {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 4px;
+    text-align: center;
+    font-weight: 600;
   }
   .right-pane {
     display: flex;
@@ -210,8 +240,9 @@
   .badge.home { color: var(--green); border-color: var(--green); }
   .badge.away { color: var(--red); border-color: var(--red); }
   .badge.neutral { color: var(--amber); border-color: var(--amber); }
-  @media (max-width: 900px) {
+  @media (max-width: 980px) {
     .main { grid-template-columns: 1fr; }
+    .hud-body { grid-template-columns: 1fr; }
     .right-pane { max-height: none; }
   }
 </style>
@@ -286,7 +317,10 @@
 
     <div class="hud">
       <div id="hudBanner" class="hud-banner">PASS 1 READY — Tap Numpad to log event</div>
-      <div id="keymapContainer" class="keymap-grid"></div>
+      <div id="hudBody" class="hud-body">
+        <div id="keymapContainer" class="keymap-grid"></div>
+        <div id="diagramContainer" class="diagram-box"></div>
+      </div>
     </div>
   </div>
 
@@ -314,8 +348,8 @@
   let ytReady = false;
   let pendingVideoId = null;
   let currentPass = 1;
-  let sortMode = 'time_desc'; // Pass 1 default: newest first
-  let homeKicksRight = true; // true: Home L->R (6=Home, 4=Away); false: Home R->L (4=Home, 6=Away)
+  let sortMode = 'time_desc';
+  let homeKicksRight = true;
   let events = [];
   let selectedId = null;
   let inputState = { step: 'IDLE' };
@@ -343,17 +377,40 @@
     events = [];
   }
 
-  const ZONES = {
-    '7': 'Left Deep',   '8': 'Center Deep',   '9': 'Right Deep',
-    '4': 'Left Mid',    '5': 'Corridor',      '6': 'Right Mid',
-    '1': 'Left Shallow','2': 'Center Shallow','3': 'Right Shallow'
+  // 1. Whole-Ground Grid (Ball Ups & Boundary Throw-ins)
+  // Top row (7-8-9) = Far, Middle row (4-5-6) = Corridor, Bottom row (1-2-3) = Near
+  const GROUND_ZONES = {
+    '7': 'Far Flank Left',     '8': 'Far Wing',        '9': 'Far Flank Right',
+    '4': 'Left Corridor 60m',  '5': 'Centre Corridor', '6': 'Right Corridor 60m',
+    '1': 'Near Flank Left',    '2': 'Near Wing',       '3': 'Near Flank Right'
   };
 
-  const COMPASS = {
-    '7': 'NW (Up-Left)',  '8': 'N (Forward)',  '9': 'NE (Up-Right)',
-    '4': 'W (Left)',      '5': 'Center/Hold',  '6': 'E (Right)',
-    '1': 'SW (Back-Left)','2': 'S (Backward)', '3': 'SE (Back-Right)'
+  // 2A. Left End 60m Grid (Left Goal Forward Entry [7] & Left Def Kick-in [1])
+  const END_LEFT_ZONES = {
+    '7': 'Far Deep (0-20m)',      '8': 'Far Mid (20-40m)',      '9': 'Far Shallow (40-60m)',
+    '4': 'Corridor Deep (0-20m)', '5': 'Corridor Mid (20-40m)', '6': 'Corridor Shallow (40-60m)',
+    '1': 'Near Deep (0-20m)',     '2': 'Near Mid (20-40m)',     '3': 'Near Shallow (40-60m)'
   };
+
+  // 2B. Right End 60m Grid (Right Goal Forward Entry [9] & Right Def Kick-in [3])
+  const END_RIGHT_ZONES = {
+    '7': 'Far Shallow (40-60m)',      '8': 'Far Mid (20-40m)',      '9': 'Far Deep (0-20m)',
+    '4': 'Corridor Shallow (40-60m)', '5': 'Corridor Mid (20-40m)', '6': 'Corridor Deep (0-20m)',
+    '1': 'Near Shallow (40-60m)',     '2': 'Near Mid (20-40m)',     '3': 'Near Deep (0-20m)'
+  };
+
+  // 3. Stoppage Clearance Compass (Goal-to-Goal 4-6 axis, Far-to-Near 8-2 axis)
+  const COMPASS = {
+    '7': 'Far-Left (NW)',     '8': 'Far Wing (N)',      '9': 'Far-Right (NE)',
+    '4': 'Left Goal (W)',     '5': 'Hold / Congestion', '6': 'Right Goal (E)',
+    '1': 'Near-Left (SW)',    '2': 'Near Wing (S)',     '3': 'Near-Right (SE)'
+  };
+
+  function getZoneMap(gridType) {
+    if (gridType === 'END_LEFT') return END_LEFT_ZONES;
+    if (gridType === 'END_RIGHT') return END_RIGHT_ZONES;
+    return GROUND_ZONES;
+  }
 
   window.onYouTubeIframeAPIReady = function() {
     ytReady = true;
@@ -475,24 +532,12 @@
     const cmpTimeAsc = (a, b) => (qOrder[a.quarter] || 9) - (qOrder[b.quarter] || 9) || a.time - b.time;
     const cmpTimeDesc = (a, b) => (qOrder[b.quarter] || 9) - (qOrder[a.quarter] || 9) || b.time - a.time;
 
-    if (sortMode === 'time_desc') {
-      return list.sort(cmpTimeDesc);
-    }
-    if (sortMode === 'time_asc') {
-      return list.sort(cmpTimeAsc);
-    }
-    if (sortMode === 'group_type') {
-      return list.sort((a, b) => (a.type || '').localeCompare(b.type || '') || cmpTimeAsc(a, b));
-    }
-    if (sortMode === 'group_quarter') {
-      return list.sort(cmpTimeAsc);
-    }
-    if (sortMode === 'pending_first') {
-      return list.sort((a, b) => Number(Boolean(a.outcomeLabel)) - Number(Boolean(b.outcomeLabel)) || cmpTimeAsc(a, b));
-    }
-    if (sortMode === 'group_outcome') {
-      return list.sort((a, b) => (a.outcomeCategory || 'ZZZ').localeCompare(b.outcomeCategory || 'ZZZ') || cmpTimeAsc(a, b));
-    }
+    if (sortMode === 'time_desc') return list.sort(cmpTimeDesc);
+    if (sortMode === 'time_asc') return list.sort(cmpTimeAsc);
+    if (sortMode === 'group_type') return list.sort((a, b) => (a.type || '').localeCompare(b.type || '') || cmpTimeAsc(a, b));
+    if (sortMode === 'group_quarter') return list.sort(cmpTimeAsc);
+    if (sortMode === 'pending_first') return list.sort((a, b) => Number(Boolean(a.outcomeLabel)) - Number(Boolean(b.outcomeLabel)) || cmpTimeAsc(a, b));
+    if (sortMode === 'group_outcome') return list.sort((a, b) => (a.outcomeCategory || 'ZZZ').localeCompare(b.outcomeCategory || 'ZZZ') || cmpTimeAsc(a, b));
     return list;
   }
 
@@ -527,10 +572,6 @@
     return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   }
 
-  // Direction of winning team:
-  // 4 = Team kicking Left (R -> L)
-  // 6 = Team kicking Right (L -> R)
-  // 5 = Neutral
   function resolveDirectionWinner(key456) {
     if (key456 === '5') return { team: 'Neutral', dirLabel: 'Neutral' };
     if (key456 === '4') {
@@ -607,10 +648,11 @@
   function handleNumpadDigit(digit) {
     if (currentPass === 1) {
       if (inputState.step === 'P1_ZONE') {
+        const zMap = getZoneMap(inputState.gridType);
         addEvent(inputState.type, {
           time: inputState.time,
           entrySide: inputState.side,
-          zone: ZONES[digit]
+          zone: zMap[digit]
         });
         inputState = { step: 'IDLE' };
         renderHUD();
@@ -619,15 +661,19 @@
 
       const now = player && player.getCurrentTime ? player.getCurrentTime() : 0;
       if (digit === '5') {
-        addEvent('Centre Bounce', { time: now, zone: 'Centre Circle' });
+        addEvent('Centre Bounce', { time: now, zone: 'Centre Corridor' });
       } else if (digit === '4') {
-        inputState = { step: 'P1_ZONE', type: 'Ball Up', side: '', time: now };
+        inputState = { step: 'P1_ZONE', gridType: 'GROUND', type: 'Ball Up', side: '', time: now };
       } else if (digit === '6') {
-        inputState = { step: 'P1_ZONE', type: 'Boundary Throw-in', side: '', time: now };
-      } else if (digit === '7' || digit === '9') {
-        inputState = { step: 'P1_ZONE', type: 'Forward Entry', side: digit === '7' ? 'Left Goal' : 'Right Goal', time: now };
-      } else if (digit === '1' || digit === '3') {
-        inputState = { step: 'P1_ZONE', type: 'Kick-in', side: digit === '1' ? 'Left Def' : 'Right Def', time: now };
+        inputState = { step: 'P1_ZONE', gridType: 'GROUND', type: 'Boundary Throw-in', side: '', time: now };
+      } else if (digit === '7') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_LEFT', type: 'Forward Entry', side: 'Left Goal', time: now };
+      } else if (digit === '9') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_RIGHT', type: 'Forward Entry', side: 'Right Goal', time: now };
+      } else if (digit === '1') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_LEFT', type: 'Kick-in', side: 'Left Def', time: now };
+      } else if (digit === '3') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_RIGHT', type: 'Kick-in', side: 'Right Def', time: now };
       }
       renderHUD();
       return;
@@ -673,13 +719,11 @@
             ev.outcomeCategory = 'Neutral / Stoppage';
             ev.outcomeLabel = 'Stoppage / Neutral Spoil';
           } else if (ev.type === 'Forward Entry') {
-            // Attacking Right Goal = team kicking Right (6); Attacking Left Goal = team kicking Left (4)
             const retained = (ev.entrySide === 'Right Goal' && digit === '6') ||
                              (ev.entrySide === 'Left Goal' && digit === '4');
             ev.outcomeCategory = retained ? 'Mark / Retained' : 'Turnover';
             ev.outcomeLabel = `${ev.outcomeCategory} (${resolved.team} ${resolved.dirLabel})`;
           } else if (ev.type === 'Kick-in') {
-            // Kick-in from Left Def kicks Right (6); Kick-in from Right Def kicks Left (4)
             const retained = (ev.entrySide === 'Left Def' && digit === '6') ||
                              (ev.entrySide === 'Right Def' && digit === '4');
             ev.outcomeCategory = retained ? 'Mark / Retained' : 'Turnover';
@@ -737,31 +781,114 @@
     }
   });
 
+  function renderDiagramSVG(mode) {
+    if (mode === 'GROUND') {
+      return `
+        <svg viewBox="0 0 240 140" width="230" height="134">
+          <ellipse cx="120" cy="70" rx="112" ry="62" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+          <rect x="98" y="48" width="44" height="44" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2"/>
+          <line x1="120" y1="8" x2="120" y2="132" stroke="#94a3b8" stroke-width="1"/>
+          <path d="M 48 16 Q 74 70 48 124" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+          <path d="M 192 16 Q 166 70 192 124" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+          <line x1="14" y1="48" x2="226" y2="48" stroke="#334155" stroke-width="1"/>
+          <line x1="14" y1="92" x2="226" y2="92" stroke="#334155" stroke-width="1"/>
+          <text x="120" y="18" fill="#94a3b8" font-size="8" text-anchor="middle">FAR SIDE</text>
+          <text x="120" y="130" fill="#94a3b8" font-size="8" text-anchor="middle">NEAR SIDE (CAM)</text>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11" text-anchor="middle">
+            <text x="40" y="37">7</text><text x="120" y="37">8</text><text x="200" y="37">9</text>
+            <text x="40" y="74">4</text><text x="120" y="74" fill="#38bdf8">5</text><text x="200" y="74">6</text>
+            <text x="40" y="112">1</text><text x="120" y="112">2</text><text x="200" y="112">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">Whole Ground • 60m Arcs & Lanes</div>
+      `;
+    }
+    if (mode === 'END_LEFT' || mode === 'END_RIGHT') {
+      const isLeft = mode === 'END_LEFT';
+      return `
+        <svg viewBox="0 0 240 140" width="230" height="134">
+          ${isLeft
+            ? `<path d="M 18 14 Q 225 14 225 70 Q 225 126 18 126 Z" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+               <line x1="18" y1="58" x2="18" y2="82" stroke="#f59e0b" stroke-width="4"/>
+               <line x1="78" y1="16" x2="78" y2="124" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+               <line x1="145" y1="22" x2="145" y2="118" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>`
+            : `<path d="M 222 14 Q 15 14 15 70 Q 15 126 222 126 Z" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+               <line x1="222" y1="58" x2="222" y2="82" stroke="#f59e0b" stroke-width="4"/>
+               <line x1="162" y1="16" x2="162" y2="124" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+               <line x1="95" y1="22" x2="95" y2="118" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>`
+          }
+          <line x1="18" y1="48" x2="222" y2="48" stroke="#334155" stroke-width="1"/>
+          <line x1="18" y1="92" x2="222" y2="92" stroke="#334155" stroke-width="1"/>
+          <g fill="#94a3b8" font-size="7" text-anchor="middle">
+            <text x="${isLeft ? 48 : 192}" y="12">0-20m</text>
+            <text x="${isLeft ? 112 : 128}" y="12">20-40m</text>
+            <text x="${isLeft ? 180 : 60}" y="12">40-60m</text>
+          </g>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11" text-anchor="middle">
+            <text x="48" y="37">7</text><text x="115" y="37">8</text><text x="185" y="37">9</text>
+            <text x="48" y="74" fill="#38bdf8">4</text><text x="115" y="74" fill="#38bdf8">5</text><text x="185" y="74" fill="#38bdf8">6</text>
+            <text x="48" y="112">1</text><text x="115" y="112">2</text><text x="185" y="112">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">${isLeft ? 'Left Goal (Gold Bar)' : 'Right Goal (Gold Bar)'} • Far / Corridor / Near</div>
+      `;
+    }
+    if (mode === 'COMPASS') {
+      return `
+        <svg viewBox="0 0 240 140" width="230" height="134">
+          <circle cx="120" cy="70" r="56" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+          <line x1="25" y1="70" x2="215" y2="70" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="3,2"/>
+          <line x1="120" y1="10" x2="120" y2="130" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,2"/>
+          <text x="14" y="73" fill="#f59e0b" font-size="8" font-weight="bold">G</text>
+          <text x="220" y="73" fill="#f59e0b" font-size="8" font-weight="bold">G</text>
+          <text x="120" y="9" fill="#94a3b8" font-size="7" text-anchor="middle">FAR WING</text>
+          <text x="120" y="138" fill="#94a3b8" font-size="7" text-anchor="middle">NEAR WING</text>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11" text-anchor="middle">
+            <text x="82" y="42">7</text><text x="120" y="32">8</text><text x="158" y="42">9</text>
+            <text x="72" y="74" fill="#f59e0b">4</text><text x="120" y="74" fill="#38bdf8">5</text><text x="168" y="74" fill="#f59e0b">6</text>
+            <text x="82" y="106">1</text><text x="120" y="116">2</text><text x="158" y="106">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">Stoppage Exit • 4↔6 Goal Line • 8↔2 Wings</div>
+      `;
+    }
+    return '';
+  }
+
   function renderHUD() {
     const banner = document.getElementById('hudBanner');
+    const body = document.getElementById('hudBody');
     const grid = document.getElementById('keymapContainer');
+    const diag = document.getElementById('diagramContainer');
 
     if (currentPass === 1) {
       if (inputState.step === 'P1_ZONE') {
+        const zMap = getZoneMap(inputState.gridType);
         banner.className = 'hud-banner awaiting';
         const sideLabel = inputState.side ? ` (${inputState.side})` : '';
         banner.textContent = `AWAITING ZONE [1–9] for ${inputState.type}${sideLabel} — [Esc] Cancel`;
+        body.className = 'hud-body';
+        diag.style.display = 'flex';
+        diag.innerHTML = renderDiagramSVG(inputState.gridType);
         grid.innerHTML = ['7','8','9','4','5','6','1','2','3'].map(k =>
-          `<div class="key-card"><span>${ZONES[k]}</span><span class="kbd">${k}</span></div>`
+          `<div class="key-card" onclick="handleNumpadDigit('${k}')"><span>${zMap[k]}</span><span class="kbd">${k}</span></div>`
         ).join('');
       } else {
         banner.className = 'hud-banner';
         banner.textContent = 'PASS 1: Event & Location Logging (Newest First)';
+        body.className = 'hud-body';
+        diag.style.display = 'flex';
+        diag.innerHTML = renderDiagramSVG('GROUND');
         grid.innerHTML = `
-          <div class="key-card"><span>Fwd Entry (Left)</span><span class="kbd">7 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('7')"><span>Fwd Entry (Left)</span><span class="kbd">7 + Zone</span></div>
           <div class="key-card"><span>—</span><span class="kbd">8</span></div>
-          <div class="key-card"><span>Fwd Entry (Right)</span><span class="kbd">9 + Zone</span></div>
-          <div class="key-card"><span>Ball Up</span><span class="kbd">4 + Zone</span></div>
-          <div class="key-card"><span>Centre Bounce</span><span class="kbd">5</span></div>
-          <div class="key-card"><span>Boundary Throw-in</span><span class="kbd">6 + Zone</span></div>
-          <div class="key-card"><span>Kick-in (Left)</span><span class="kbd">1 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('9')"><span>Fwd Entry (Right)</span><span class="kbd">9 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('4')"><span>Ball Up</span><span class="kbd">4 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('5')"><span>Centre Bounce</span><span class="kbd">5</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('6')"><span>Boundary Throw-in</span><span class="kbd">6 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('1')"><span>Kick-in (Left)</span><span class="kbd">1 + Zone</span></div>
           <div class="key-card"><span>—</span><span class="kbd">2</span></div>
-          <div class="key-card"><span>Kick-in (Right)</span><span class="kbd">3 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('3')"><span>Kick-in (Right)</span><span class="kbd">3 + Zone</span></div>
         `;
       }
     } else {
@@ -772,6 +899,8 @@
       if (!ev) {
         banner.className = 'hud-banner';
         banner.textContent = 'PASS 2: No event selected (log events in Pass 1 first)';
+        body.className = 'hud-body no-diagram';
+        diag.style.display = 'none';
         grid.innerHTML = '';
         return;
       }
@@ -779,13 +908,18 @@
       if (inputState.step === 'P2_COMPASS') {
         banner.className = 'hud-banner awaiting';
         banner.textContent = `STOPPAGE EXIT COMPASS [1–9] — Clearance direction ([Esc] Cancel)`;
+        body.className = 'hud-body';
+        diag.style.display = 'flex';
+        diag.innerHTML = renderDiagramSVG('COMPASS');
         grid.innerHTML = ['7','8','9','4','5','6','1','2','3'].map(k =>
-          `<div class="key-card"><span>${COMPASS[k]}</span><span class="kbd">${k}</span></div>`
+          `<div class="key-card" onclick="handleNumpadDigit('${k}')"><span>${COMPASS[k]}</span><span class="kbd">${k}</span></div>`
         ).join('');
       } else {
         banner.className = 'hud-banner';
         const needsCompass = isStoppageType(ev.type) ? ' (+ Compass)' : ' (1-Tap)';
         banner.textContent = `PASS 2 [${formatTime(ev.time)} ${ev.type}]: Direction of Winning Team${needsCompass}`;
+        body.className = 'hud-body no-diagram';
+        diag.style.display = 'none';
 
         let label4 = `← Left (${t4})`;
         let label6 = `Right → (${t6})`;
@@ -802,9 +936,9 @@
         }
 
         grid.innerHTML = `
-          <div class="key-card"><span>${label4}</span><span class="kbd">4</span></div>
-          <div class="key-card"><span>Neutral / Stoppage</span><span class="kbd">5</span></div>
-          <div class="key-card"><span>${label6}</span><span class="kbd">6</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('4')"><span>${label4}</span><span class="kbd">4</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('5')"><span>Neutral / Stoppage</span><span class="kbd">5</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('6')"><span>${label6}</span><span class="kbd">6</span></div>
         `;
       }
     }
@@ -916,7 +1050,7 @@
         `"${e.outcomeCategory || ''}"`,
         `"${e.outcomeLabel || ''}"`,
         `"${e.exitCompass || ''}"`
-      ].join(','));
+      ].join(',');
     });
 
     const csv = [headers.join(','), ...rows].join('\n');
