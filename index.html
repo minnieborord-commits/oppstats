@@ -15,6 +15,7 @@
       --home: #3b82f6;
       --away: #f43f5e;
       --neutral: #10b981;
+      --custom: #a855f7;
       --accent: #f59e0b;
     }
 
@@ -78,29 +79,10 @@
       border-color: var(--accent);
     }
 
-    .url-input { width: 250px; }
+    .url-input { width: 280px; }
     .team-input { width: 120px; font-weight: 600; }
     .team-home { border-left: 3px solid var(--home); }
     .team-away { border-left: 3px solid var(--away); }
-
-    .buffer-group {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 0.78rem;
-      color: var(--muted);
-      background: var(--bg);
-      padding: 3px 8px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-    }
-    .buffer-group input {
-      width: 44px;
-      padding: 3px 4px;
-      border: none;
-      text-align: center;
-      font-weight: 600;
-    }
 
     button {
       background: var(--panel-alt);
@@ -151,12 +133,23 @@
       border-radius: 8px;
       overflow: hidden;
       border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     #player {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
+    }
+    .video-placeholder {
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-align: center;
+      padding: 16px;
+      z-index: 1;
+      pointer-events: none;
     }
 
     .transport-bar {
@@ -213,27 +206,38 @@
       gap: 8px;
     }
 
-    .key-btn {
+    .key-card {
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
       justify-content: space-between;
-      padding: 10px 12px;
+      padding: 8px 10px;
       border-radius: 8px;
       background: var(--bg);
       border: 1px solid var(--border);
-      text-align: left;
-      min-height: 62px;
-      position: relative;
+      min-height: 82px;
+      transition: background 0.12s, transform 0.05s;
     }
-    .key-btn.home { border-left: 4px solid var(--home); }
-    .key-btn.away { border-left: 4px solid var(--away); }
-    .key-btn.neutral { border-left: 4px solid var(--neutral); }
-    .key-btn.empty { opacity: 0.25; pointer-events: none; }
-
-    .key-btn.flash {
+    .key-card.home { border-left: 4px solid var(--home); }
+    .key-card.away { border-left: 4px solid var(--away); }
+    .key-card.neutral { border-left: 4px solid var(--neutral); }
+    .key-card.custom { border-left: 4px solid var(--custom); }
+    .key-card.flash {
       background: #334155;
       transform: scale(0.97);
+    }
+
+    .key-hit {
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .key-top {
+      display: flex;
+      justify-content: space-between;
+      width: 100%;
+      align-items: center;
     }
 
     .key-num {
@@ -245,14 +249,51 @@
       border-radius: 4px;
       color: var(--accent);
     }
+    .key-sub {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
     .key-label {
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-weight: 700;
       margin-top: 4px;
     }
-    .key-sub {
-      font-size: 0.72rem;
+    .custom-label-input {
+      width: 100%;
+      margin-top: 4px;
+      padding: 2px 5px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: rgba(168, 85, 247, 0.12);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      color: var(--text);
+      border-radius: 4px;
+    }
+    .custom-label-input:focus {
+      border-color: var(--custom);
+      background: var(--panel);
+    }
+
+    .key-buffers {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 6px;
+      padding-top: 5px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.7rem;
       color: var(--muted);
+    }
+    .key-buffers input {
+      width: 38px;
+      padding: 2px 3px;
+      font-size: 0.72rem;
+      text-align: center;
+      font-weight: 600;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text);
     }
 
     /* Right Log Section */
@@ -355,6 +396,7 @@
     .badge.home { background: rgba(59,130,246,0.2); color: #93c5fd; }
     .badge.away { background: rgba(244,63,94,0.2); color: #fda4af; }
     .badge.neutral { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+    .badge.custom { background: rgba(168,85,247,0.2); color: #d8b4fe; }
 
     .note-input {
       width: 100%;
@@ -402,20 +444,13 @@
 <body>
 
 <header>
-  <div class="brand">FootyTag <span>Zero-Switch Numpad</span></div>
+  <div class="brand">FootyTag <span>9-Key Numpad</span></div>
 
   <div class="controls-row">
-    <input type="text" id="ytUrl" class="url-input" placeholder="Paste YouTube URL or Video ID..." />
+    <input type="text" id="ytUrl" class="url-input" placeholder="Paste YouTube URL or Video ID..." onkeydown="if(event.key==='Enter') loadVideo()" />
     <button class="primary" onclick="loadVideo()">Load Video</button>
     <input type="text" id="homeName" class="team-input team-home" value="Home" title="Home Team Name" onchange="renderTable()" />
     <input type="text" id="awayName" class="team-input team-away" value="Away" title="Away Team Name" onchange="renderTable()" />
-
-    <div class="buffer-group" title="Seconds before & after keypress">
-      <span>Pre</span>
-      <input type="number" id="preRoll" value="4" min="0" max="30" />s
-      <span>| Post</span>
-      <input type="number" id="postRoll" value="6" min="1" max="30" />s
-    </div>
   </div>
 </header>
 
@@ -423,6 +458,7 @@
   <!-- Left: Video & Numpad -->
   <section class="left-col">
     <div class="video-wrap">
+      <div class="video-placeholder" id="videoStatus">Paste a YouTube match link above and click <strong>Load Video</strong></div>
       <div id="player"></div>
     </div>
 
@@ -445,433 +481,100 @@
 
     <div class="numpad-wrap">
       <div class="numpad-header">
-        <span><strong>Numpad / Number Row</strong> (Press key anytime while watching)</span>
+        <span><strong>Full 9-Key Numpad</strong> (8 & 2 are editable Flex slots)</span>
         <span><strong>Z</strong> = Undo Last</span>
       </div>
       <div class="numpad-grid">
         <!-- Row 7 8 9 -->
-        <button class="key-btn home" id="btn-7" onclick="logHotkey('7')">
-          <span class="key-num">7</span>
-          <span class="key-label">Shot Home</span>
-          <span class="key-sub" id="sub-home-1">Home</span>
-        </button>
-        <div class="key-btn empty"><span class="key-num">8</span></div>
-        <button class="key-btn away" id="btn-9" onclick="logHotkey('9')">
-          <span class="key-num">9</span>
-          <span class="key-label">Shot Away</span>
-          <span class="key-sub" id="sub-away-1">Away</span>
-        </button>
+        <div class="key-card home" id="btn-7">
+          <div class="key-hit" onclick="logHotkey('7')">
+            <div class="key-top"><span class="key-num">7</span><span class="key-sub" id="sub-home-1">Home</span></div>
+            <div class="key-label">Shot Home</div>
+          </div>
+          <div class="key-buffers">
+            <span>Pre</span><input type="number" id="pre-7" min="0" max="60" onchange="saveBuffers()" />s
+            <span>Post</span><input type="number" id="post-7" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
+
+        <div class="key-card custom" id="btn-8">
+          <div class="key-hit" onclick="logHotkey('8')">
+            <div class="key-top"><span class="key-num">8</span><span class="key-sub">Flex Slot</span></div>
+          </div>
+          <input type="text" id="label-8" class="custom-label-input" value="Custom 8" title="Click to rename hotkey 8" onchange="saveCustomLabels()" />
+          <div class="key-buffers">
+            <span>Pre</span><input type="number" id="pre-8" min="0" max="60" onchange="saveBuffers()" />s
+            <span>Post</span><input type="number" id="post-8" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
+
+        <div class="key-card away" id="btn-9">
+          <div class="key-hit" onclick="logHotkey('9')">
+            <div class="key-top"><span class="key-num">9</span><span class="key-sub" id="sub-away-1">Away</span></div>
+            <div class="key-label">Shot Away</div>
+          </div>
+          <div class="key-buffers">
+            <span>Pre</span><input type="number" id="pre-9" min="0" max="60" onchange="saveBuffers()" />s
+            <span>Post</span><input type="number" id="post-9" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
 
         <!-- Row 4 5 6 -->
-        <button class="key-btn neutral" id="btn-4" onclick="logHotkey('4')">
-          <span class="key-num">4</span>
-          <span class="key-label">Centre Bounce</span>
-          <span class="key-sub">Stoppage</span>
-        </button>
-        <button class="key-btn neutral" id="btn-5" onclick="logHotkey('5')">
-          <span class="key-num">5</span>
-          <span class="key-label">Ball Up</span>
-          <span class="key-sub">Stoppage</span>
-        </button>
-        <button class="key-btn neutral" id="btn-6" onclick="logHotkey('6')">
-          <span class="key-num">6</span>
-          <span class="key-label">Throw In</span>
-          <span class="key-sub">Boundary</span>
-        </button>
+        <div class="key-card neutral" id="btn-4">
+          <div class="key-hit" onclick="logHotkey('4')">
+            <div class="key-top"><span class="key-num">4</span><span class="key-sub">Stoppage</span></div>
+            <div class="key-label">Centre Bounce</div>
+          </div>
+          <div class="key-buffers">
+            <span>Pre</span><input type="number" id="pre-4" min="0" max="60" onchange="saveBuffers()" />s
+            <span>Post</span><input type="number" id="post-4" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
+
+        <div class="key-card neutral" id="btn-5">
+          <div class="key-hit" onclick="logHotkey('5')">
+            <div class="key-top"><span class="key-num">5</span><span class="key-sub">Stoppage</span></div>
+            <div class="key-label">Ball Up</div>
+          </div>
+          <div class="key-buffers">
+            <span>Pre</span><input type="number" id="pre-5" min="0" max="60" onchange="saveBuffers()" />s
+            <span>Post</span><input type="number" id="post-5" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
+
+        <div class="key-card neutral" id="btn-6">
+          <div class="key-hit" onclick="logHotkey('6')">
+            <div class="key-top"><span class="key-num">6</span><span class="key-sub">Boundary</span></div>
+            <div class="key-label">Throw In</div>
+          </div>
+          <div class="key-buffers">
+            <span>Pre</span><input type="number" id="pre-6" min="0" max="60" onchange="saveBuffers()" />s
+            <span>Post</span><input type="number" id="post-6" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
 
         <!-- Row 1 2 3 -->
-        <button class="key-btn home" id="btn-1" onclick="logHotkey('1')">
-          <span class="key-num">1</span>
-          <span class="key-label">Kick In Home</span>
-          <span class="key-sub" id="sub-home-2">Home</span>
-        </button>
-        <div class="key-btn empty"><span class="key-num">2</span></div>
-        <button class="key-btn away" id="btn-3" onclick="logHotkey('3')">
-          <span class="key-num">3</span>
-          <span class="key-label">Kick In Away</span>
-          <span class="key-sub" id="sub-away-2">Away</span>
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <!-- Right: Event Log & Pass 2 Drill-Down -->
-  <section class="right-col">
-    <div class="log-toolbar">
-      <div class="log-top-actions">
-        <strong style="font-size:0.9rem;">Logged Clips (<span id="countLabel">0</span>)</strong>
-        <div style="display:flex; gap:6px;">
-          <button onclick="undoLast()">Undo (Z)</button>
-          <button onclick="clearAll()">Clear</button>
-          <button class="success" onclick="exportCSV()">Export CSV</button>
-        </div>
-      </div>
-
-      <!-- Pass 2 Filter Pills -->
-      <div class="filter-pills" id="filterPills">
-        <button class="pill active" data-filter="ALL" onclick="setFilter('ALL', this)">All</button>
-        <button class="pill" data-filter="Shot Home" onclick="setFilter('Shot Home', this)">Shot Home</button>
-        <button class="pill" data-filter="Shot Away" onclick="setFilter('Shot Away', this)">Shot Away</button>
-        <button class="pill" data-filter="Kick In Home" onclick="setFilter('Kick In Home', this)">Kick In Home</button>
-        <button class="pill" data-filter="Kick In Away" onclick="setFilter('Kick In Away', this)">Kick In Away</button>
-        <button class="pill" data-filter="Centre Bounce" onclick="setFilter('Centre Bounce', this)">Centre Bounce</button>
-        <button class="pill" data-filter="Ball Up" onclick="setFilter('Ball Up', this)">Ball Up</button>
-        <button class="pill" data-filter="Throw In" onclick="setFilter('Throw In', this)">Throw In</button>
-      </div>
-
-      <!-- Optional Pass 2 Quick Stamp Chips -->
-      <div class="detail-chips">
-        <span>Stamp active/top note:</span>
-        <button class="chip" onclick="stampDetail('Left')">Left</button>
-        <button class="chip" onclick="stampDetail('Corridor')">Corridor</button>
-        <button class="chip" onclick="stampDetail('Right')">Right</button>
-        <button class="chip" onclick="stampDetail('Long')">Long</button>
-        <button class="chip" onclick="stampDetail('Short')">Short</button>
-        <button class="chip" onclick="stampDetail('Goal')">Goal</button>
-        <button class="chip" onclick="stampDetail('Behind')">Behind</button>
-        <button class="chip" onclick="stampDetail('Clearance')">Clearance</button>
-        <button class="chip" onclick="stampDetail('Turnover')">Turnover</button>
-      </div>
-    </div>
-
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Window</th>
-            <th>Event</th>
-            <th>Team</th>
-            <th>Pass 2 Detail / Notes</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="logBody"></tbody>
-      </table>
-    </div>
-  </section>
-</main>
-
-<div class="toast" id="toast"></div>
-
-<script src="https://www.youtube.com/iframe_api"></script>
-<script>
-  let player = null;
-  let videoId = '';
-  let events = JSON.parse(localStorage.getItem('footytag_events_v2') || '[]');
-  let activeFilter = 'ALL';
-  let previewStopTime = null;
-  let selectedEventId = null;
-
-  const KEY_MAP = {
-    '7': { type: 'Shot Home', side: 'home' },
-    '9': { type: 'Shot Away', side: 'away' },
-    '4': { type: 'Centre Bounce', side: 'neutral' },
-    '5': { type: 'Ball Up', side: 'neutral' },
-    '6': { type: 'Throw In', side: 'neutral' },
-    '1': { type: 'Kick In Home', side: 'home' },
-    '3': { type: 'Kick In Away', side: 'away' }
-  };
-
-  function extractVideoId(input) {
-    const trimmed = input.trim();
-    if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
-    const match = trimmed.match(/(?:v=|\/embed\/|youtu\.be\/|\/shorts\/)([a-zA-Z0-9_-]{11})/);
-    return match ? match[1] : null;
-  }
-
-  function onYouTubeIframeAPIReady() {
-    player = new YT.Player('player', {
-      height: '100%',
-      width: '100%',
-      playerVars: {
-        rel: 0,
-        modestbranding: 1,
-        playsinline: 1,
-        origin: window.location.origin
-      },
-      events: {
-        onReady: () => {
-          setInterval(tick, 200);
-        }
-      }
-    });
-  }
-
-  function loadVideo() {
-    const raw = document.getElementById('ytUrl').value;
-    const id = extractVideoId(raw);
-    if (!id) {
-      showToast('Invalid YouTube URL or Video ID');
-      return;
-    }
-    videoId = id;
-    if (player && player.loadVideoById) {
-      player.loadVideoById(videoId);
-      setTimeout(() => player.setPlaybackRate(1.5), 800);
-    }
-  }
-
-  function tick() {
-    if (!player || typeof player.getCurrentTime !== 'function') return;
-    const now = player.getCurrentTime() || 0;
-    document.getElementById('clock').textContent = formatTime(now);
-
-    if (previewStopTime !== null && now >= previewStopTime) {
-      player.pauseVideo();
-      previewStopTime = null;
-    }
-  }
-
-  function togglePlay() {
-    if (!player || typeof player.getPlayerState !== 'function') return;
-    previewStopTime = null;
-    const state = player.getPlayerState();
-    state === YT.PlayerState.PLAYING ? player.pauseVideo() : player.playVideo();
-  }
-
-  function seekRel(delta) {
-    if (!player || typeof player.getCurrentTime !== 'function') return;
-    previewStopTime = null;
-    player.seekTo(Math.max(0, player.getCurrentTime() + delta), true);
-  }
-
-  function setSpeed(rate, btn) {
-    if (player && player.setPlaybackRate) player.setPlaybackRate(rate);
-    document.querySelectorAll('#speedBtns button').forEach(b => b.classList.remove('active'));
-    if (btn) btn.classList.add('active');
-  }
-
-  function getTeamLabel(side) {
-    const home = document.getElementById('homeName').value.trim() || 'Home';
-    const away = document.getElementById('awayName').value.trim() || 'Away';
-    if (side === 'home') return home;
-    if (side === 'away') return away;
-    return 'Neutral';
-  }
-
-  function logHotkey(key) {
-    const spec = KEY_MAP[key];
-    if (!spec) return;
-
-    const btn = document.getElementById('btn-' + key);
-    if (btn) {
-      btn.classList.add('flash');
-      setTimeout(() => btn.classList.remove('flash'), 140);
-    }
-
-    const now = (player && typeof player.getCurrentTime === 'function') ? player.getCurrentTime() : 0;
-    const pre = parseFloat(document.getElementById('preRoll').value) || 0;
-    const post = parseFloat(document.getElementById('postRoll').value) || 5;
-
-    const start = Math.max(0, Math.round((now - pre) * 10) / 10);
-    const end = Math.round((now + post) * 10) / 10;
-
-    const ev = {
-      id: Date.now() + Math.random(),
-      rawTime: Math.round(now * 10) / 10,
-      start,
-      end,
-      eventType: spec.type,
-      side: spec.side,
-      note: ''
-    };
-
-    events.unshift(ev);
-    selectedEventId = ev.id;
-    saveEvents();
-    renderTable();
-    showToast(`Logged: ${spec.type} (${formatTime(start)}–${formatTime(end)})`);
-  }
-
-  function previewClip(id) {
-    const ev = events.find(e => e.id === id);
-    if (!ev || !player || !player.seekTo) return;
-    selectedEventId = id;
-    previewStopTime = ev.end;
-    player.seekTo(ev.start, true);
-    player.playVideo();
-    renderTable();
-  }
-
-  function updateNote(id, val) {
-    const ev = events.find(e => e.id === id);
-    if (ev) {
-      ev.note = val;
-      saveEvents();
-    }
-  }
-
-  function stampDetail(tag) {
-    if (events.length === 0) return;
-    const target = events.find(e => e.id === selectedEventId) || events[0];
-    target.note = target.note ? `${target.note} ${tag}` : tag;
-    saveEvents();
-    renderTable();
-  }
-
-  function deleteEvent(id) {
-    events = events.filter(e => e.id !== id);
-    saveEvents();
-    renderTable();
-  }
-
-  function undoLast() {
-    if (events.length === 0) return;
-    const removed = events.shift();
-    saveEvents();
-    renderTable();
-    showToast(`Undid: ${removed.eventType}`);
-  }
-
-  function clearAll() {
-    if (!confirm('Clear all logged clips?')) return;
-    events = [];
-    saveEvents();
-    renderTable();
-  }
-
-  function setFilter(filter, btn) {
-    activeFilter = filter;
-    document.querySelectorAll('#filterPills .pill').forEach(p => p.classList.remove('active'));
-    btn.classList.add('active');
-    renderTable();
-  }
-
-  function saveEvents() {
-    localStorage.setItem('footytag_events_v2', JSON.stringify(events));
-  }
-
-  function renderTable() {
-    const home = document.getElementById('homeName').value.trim() || 'Home';
-    const away = document.getElementById('awayName').value.trim() || 'Away';
-    document.getElementById('sub-home-1').textContent = home;
-    document.getElementById('sub-home-2').textContent = home;
-    document.getElementById('sub-away-1').textContent = away;
-    document.getElementById('sub-away-2').textContent = away;
-
-    const filtered = activeFilter === 'ALL'
-      ? events
-      : events.filter(e => e.eventType === activeFilter);
-
-    document.getElementById('countLabel').textContent = `${filtered.length}${activeFilter !== 'ALL' ? ' / ' + events.length : ''}`;
-
-    const tbody = document.getElementById('logBody');
-    tbody.innerHTML = '';
-
-    filtered.forEach((ev, idx) => {
-      const tr = document.createElement('tr');
-      if (ev.id === selectedEventId) tr.style.background = 'rgba(245, 158, 11, 0.08)';
-      const teamName = getTeamLabel(ev.side);
-      const clipNum = filtered.length - idx;
-
-      tr.innerHTML = `
-        <td style="color:var(--muted);">${clipNum}</td>
-        <td style="font-family:monospace; white-space:nowrap;">${formatTime(ev.start)} – ${formatTime(ev.end)}</td>
-        <td><strong>${ev.eventType}</strong></td>
-        <td><span class="badge ${ev.side}">${teamName}</span></td>
-        <td>
-          <input type="text" class="note-input" value="${escapeHtml(ev.note)}"
-                 placeholder="Add detail..."
-                 onfocus="selectedEventId=${ev.id}"
-                 onchange="updateNote(${ev.id}, this.value)" />
-        </td>
-        <td>
-          <div class="row-actions">
-            <button class="icon-btn" title="Preview slice" onclick="previewClip(${ev.id})">▶</button>
-            <button class="icon-btn" title="Delete" onclick="deleteEvent(${ev.id})">✕</button>
+        <div class="key-card home" id="btn-1">
+          <div class="key-hit" onclick="logHotkey('1')">
+            <div class="key-top"><span class="key-num">1</span><span class="key-sub" id="sub-home-2">Home</span></div>
+            <div class="key-label">Kick In Home</div>
           </div>
-        </td>
-      `;
-      tbody.appendChild(tr);
-    });
-  }
+          <div class="key-buffers">
+            <span>Pre</span><input type="number" id="pre-1" min="0" max="60" onchange="saveBuffers()" />s
+            <span>Post</span><input type="number" id="post-1" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
 
-  function exportCSV() {
-    if (events.length === 0) {
-      showToast('No events to export');
-      return;
-    }
-    const chronological = [...events].reverse();
-    const rows = [
-      ['Clip_Index', 'Video_ID', 'Start_Sec', 'End_Sec', 'Start_Time', 'End_Time', 'Event_Type', 'Side', 'Team', 'Notes', 'YouTube_DeepLink']
-    ];
+        <div class="key-card custom" id="btn-2">
+          <div class="key-hit" onclick="logHotkey('2')">
+            <div class="key-top"><span class="key-num">2</span><span class="key-sub">Flex Slot</span></div>
+          </div>
+          <input type="text" id="label-2" class="custom-label-input" value="Custom 2" title="Click to rename hotkey 2" onchange="saveCustomLabels()" />
+          <div class="key-buffers">
+            <span>Pre</span><input type="number" id="pre-2" min="0" max="60" onchange="saveBuffers()" />s
+            <span>Post</span><input type="number" id="post-2" min="0" max="60" onchange="saveBuffers()" />s
+          </div>
+        </div>
 
-    chronological.forEach((ev, i) => {
-      const team = getTeamLabel(ev.side);
-      const deepLink = videoId ? `https://youtu.be/${videoId}?t=${Math.floor(ev.start)}` : '';
-      rows.push([
-        i + 1,
-        videoId,
-        ev.start,
-        ev.end,
-        formatTime(ev.start),
-        formatTime(ev.end),
-        `"${ev.eventType}"`,
-        ev.side,
-        `"${team.replace(/"/g, '""')}"`,
-        `"${(ev.note || '').replace(/"/g, '""')}"`,
-        deepLink
-      ]);
-    });
-
-    const csv = rows.map(r => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `footytag_${videoId || 'match'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function formatTime(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    const hrs = Math.floor(s / 3600);
-    const mins = Math.floor((s % 3600) / 60);
-    const secs = s % 60;
-    if (hrs > 0) {
-      return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    }
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  }
-
-  function escapeHtml(str) {
-    return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function showToast(msg) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.classList.add('show');
-    clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
-  }
-
-  // Global Hotkey Listener (ignores keystrokes while typing in inputs)
-  document.addEventListener('keydown', (e) => {
-    const tag = document.activeElement.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-    if (KEY_MAP[e.key]) {
-      e.preventDefault();
-      logHotkey(e.key);
-    } else if (e.code === 'Space') {
-      e.preventDefault();
-      togglePlay();
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      seekRel(-3);
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      seekRel(3);
-    } else if (e.key.toLowerCase() === 'z') {
-      e.preventDefault();
-      undoLast();
-    }
-  });
-
-  renderTable();
-</script>
-</body>
-</html>
+        <div class="key-card away" id="btn-3">
+          <div class="key-hit" onclick="log
