@@ -158,6 +158,7 @@
     cursor: pointer;
   }
   .key-card:hover { border-color: var(--accent); }
+  .key-card.score-key { border-color: rgba(245, 158, 11, 0.6); }
   .kbd {
     background: var(--border);
     padding: 2px 6px;
@@ -235,10 +236,12 @@
   .event-row.selected { border-color: var(--amber); background: #27201c; }
   .event-row.pending { border-left: 3px solid var(--muted); }
   .event-row.resolved { border-left: 3px solid var(--green); }
+  .event-row.scoring { border-left: 3px solid var(--amber); background: #1c202a; }
   .ts { font-family: monospace; color: var(--accent); font-weight: 700; }
   .clip-span { font-family: monospace; font-size: 0.72rem; color: var(--muted); }
   .title-line { font-weight: 700; }
   .sub-line { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+  .link-line { font-size: 0.74rem; color: var(--amber); font-weight: 600; margin-top: 2px; }
   .badge {
     font-size: 0.72rem;
     padding: 2px 6px;
@@ -311,6 +314,7 @@
           <option value="Boundary Throw-in">Boundary Throw-in</option>
           <option value="Forward Entry">Forward Entry</option>
           <option value="Kick-in">Kick-in</option>
+          <option value="Scoring Shot">Scoring Shot</option>
         </select>
         <label>Pre <input type="number" id="presetPre" min="0" max="30" step="1" onchange="savePresetInputs()"></label>
         <label>Post <input type="number" id="presetPost" min="0" max="30" step="1" onchange="savePresetInputs()"></label>
@@ -371,12 +375,15 @@
   let undoStack = [];
   let toastTimer = null;
 
+  const SCORE_LINK_WINDOW_SEC = 25;
+
   const DEFAULT_WINDOWS = {
     'Centre Bounce':     { pre: 3, post: 8 },
     'Ball Up':           { pre: 3, post: 7 },
     'Boundary Throw-in': { pre: 3, post: 7 },
     'Forward Entry':     { pre: 4, post: 8 },
-    'Kick-in':           { pre: 3, post: 9 }
+    'Kick-in':           { pre: 3, post: 9 },
+    'Scoring Shot':      { pre: 6, post: 5 }
   };
 
   let categoryWindows = { ...DEFAULT_WINDOWS };
@@ -631,7 +638,7 @@
       }
       const ordered = getOrderedEvents();
       if (ordered.length > 0) {
-        const firstUnresolved = ordered.find(e => !e.outcomeLabel);
+        const firstUnresolved = ordered.find(e => !e.outcomeLabel && e.type !== 'Scoring Shot');
         selectEvent((firstUnresolved || ordered[0]).id, true);
       }
     }
@@ -664,6 +671,24 @@
     return type === 'Centre Bounce' || type === 'Ball Up' || type === 'Boundary Throw-in';
   }
 
+  function getScoreLinkInfo(ev) {
+    if (ev.type === 'Scoring Shot') {
+      const prior = events
+        .filter(e => e.quarter === ev.quarter && e.type !== 'Scoring Shot' && e.time <= ev.time && (ev.time - e.time) <= SCORE_LINK_WINDOW_SEC)
+        .sort((a, b) => b.time - a.time)[0];
+      if (!prior) return '';
+      const diff = Math.round(ev.time - prior.time);
+      return `From: ${prior.type} (${formatTime(prior.time)}, ${diff}s prior)`;
+    } else {
+      const nextScore = events
+        .filter(e => e.quarter === ev.quarter && e.type === 'Scoring Shot' && e.time >= ev.time && (e.time - ev.time) <= SCORE_LINK_WINDOW_SEC)
+        .sort((a, b) => a.time - b.time)[0];
+      if (!nextScore) return '';
+      const diff = Math.round(nextScore.time - ev.time);
+      return `→ Scoring Shot (${nextScore.teamWinner || 'Team'}, +${diff}s)`;
+    }
+  }
+
   function saveEvents() {
     try { localStorage.setItem('footytag_events_v2', JSON.stringify(events)); } catch (e) {}
   }
@@ -681,10 +706,10 @@
       type,
       entrySide: extra.entrySide || '',
       zone: extra.zone || '',
-      outcomeKey: '',
-      outcomeCategory: '',
-      outcomeLabel: '',
-      teamWinner: '',
+      outcomeKey: extra.outcomeKey || '',
+      outcomeCategory: extra.outcomeCategory || '',
+      outcomeLabel: extra.outcomeLabel || '',
+      teamWinner: extra.teamWinner || '',
       exitCompass: ''
     };
     events.push(ev);
@@ -722,6 +747,26 @@
 
   function handleNumpadDigit(digit) {
     if (currentPass === 1) {
+      if (inputState.step === 'P1_SCORE_END') {
+        if (digit === '4' || digit === '6') {
+          const resolved = resolveDirectionWinner(digit);
+          const side = digit === '4' ? 'Left Goal' : 'Right Goal';
+          addEvent('Scoring Shot', {
+            time: inputState.time,
+            entrySide: side,
+            zone: '',
+            outcomeKey: digit,
+            teamWinner: resolved.team,
+            outcomeCategory: 'Scoring Shot',
+            outcomeLabel: `Scoring Shot (${resolved.team} ${resolved.dirLabel})`
+          });
+          inputState = { step: 'IDLE' };
+          showToast(`Logged Scoring Shot (${resolved.team})`);
+          renderHUD();
+        }
+        return;
+      }
+
       if (inputState.step === 'P1_ZONE') {
         const zMap = getZoneMap(inputState.gridType);
         addEvent(inputState.type, {
@@ -735,7 +780,9 @@
       }
 
       const now = player && player.getCurrentTime ? player.getCurrentTime() : 0;
-      if (digit === '5') {
+      if (digit === '8') {
+        inputState = { step: 'P1_SCORE_END', time: now };
+      } else if (digit === '5') {
         addEvent('Centre Bounce', { time: now, zone: 'Centre Corridor' });
       } else if (digit === '4') {
         inputState = { step: 'P1_ZONE', gridType: 'GROUND', type: 'Ball Up', side: '', time: now };
@@ -772,7 +819,17 @@
       }
 
       if (digit === '4' || digit === '5' || digit === '6') {
-        if (isStoppageType(ev.type)) {
+        if (ev.type === 'Scoring Shot') {
+          pushUndoSnapshot('Update Scoring Shot');
+          const resolved = resolveDirectionWinner(digit);
+          ev.outcomeKey = digit;
+          ev.teamWinner = resolved.team;
+          ev.entrySide = digit === '4' ? 'Left Goal' : (digit === '6' ? 'Right Goal' : '');
+          ev.outcomeCategory = 'Scoring Shot';
+          ev.outcomeLabel = `Scoring Shot (${resolved.team} ${resolved.dirLabel})`;
+          saveEvents();
+          advanceToNextEvent();
+        } else if (isStoppageType(ev.type)) {
           if (digit === '5') {
             pushUndoSnapshot(`Resolve ${ev.type}`);
             ev.outcomeKey = '5';
@@ -817,14 +874,12 @@
   document.addEventListener('keydown', (e) => {
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
 
-    // Undo: Z or Ctrl+Z / Cmd+Z
     if (e.key === 'z' || e.key === 'Z') {
       e.preventDefault();
       undoLastAction();
       return;
     }
 
-    // Restart selected clip: R or 0 / Numpad0
     if (e.key === 'r' || e.key === 'R' || e.key === '0' || e.code === 'Numpad0') {
       e.preventDefault();
       restartSelectedClip();
@@ -997,7 +1052,19 @@
     const diag = document.getElementById('diagramContainer');
 
     if (currentPass === 1) {
-      if (inputState.step === 'P1_ZONE') {
+      if (inputState.step === 'P1_SCORE_END') {
+        const t4 = resolveDirectionWinner('4').team;
+        const t6 = resolveDirectionWinner('6').team;
+        banner.className = 'hud-banner awaiting';
+        textEl.textContent = `SCORING SHOT — Which end? [4] Left Goal / [6] Right Goal — [Esc / Z] Cancel`;
+        body.className = 'hud-body no-diagram';
+        diag.style.display = 'none';
+        grid.innerHTML = `
+          <div class="key-card score-key" onclick="handleNumpadDigit('4')"><span>← Left Goal (${t4})</span><span class="kbd">4</span></div>
+          <div class="key-card"><span>—</span><span class="kbd">5</span></div>
+          <div class="key-card score-key" onclick="handleNumpadDigit('6')"><span>Right Goal → (${t6})</span><span class="kbd">6</span></div>
+        `;
+      } else if (inputState.step === 'P1_ZONE') {
         const zMap = getZoneMap(inputState.gridType);
         banner.className = 'hud-banner awaiting';
         const sideLabel = inputState.side ? ` (${inputState.side})` : '';
@@ -1016,13 +1083,13 @@
         diag.innerHTML = renderDiagramSVG('GROUND');
         grid.innerHTML = `
           <div class="key-card" onclick="handleNumpadDigit('7')"><span>Fwd Entry (Left)</span><span class="kbd">7 + Zone</span></div>
-          <div class="key-card"><span>—</span><span class="kbd">8</span></div>
+          <div class="key-card score-key" onclick="handleNumpadDigit('8')"><span>Scoring Shot</span><span class="kbd">8 + 4/6</span></div>
           <div class="key-card" onclick="handleNumpadDigit('9')"><span>Fwd Entry (Right)</span><span class="kbd">9 + Zone</span></div>
           <div class="key-card" onclick="handleNumpadDigit('4')"><span>Ball Up</span><span class="kbd">4 + Zone</span></div>
           <div class="key-card" onclick="handleNumpadDigit('5')"><span>Centre Bounce</span><span class="kbd">5</span></div>
           <div class="key-card" onclick="handleNumpadDigit('6')"><span>Boundary Throw-in</span><span class="kbd">6 + Zone</span></div>
           <div class="key-card" onclick="handleNumpadDigit('1')"><span>Kick-in (Left)</span><span class="kbd">1 + Zone</span></div>
-          <div class="key-card"><span>—</span><span class="kbd">2</span></div>
+          <div class="key-card"><span>Spare</span><span class="kbd">2</span></div>
           <div class="key-card" onclick="handleNumpadDigit('3')"><span>Kick-in (Right)</span><span class="kbd">3 + Zone</span></div>
         `;
       }
@@ -1062,153 +1129,4 @@
         if (ev.type === 'Forward Entry') {
           label4 = ev.entrySide === 'Left Goal' ? `← Mark (${t4})` : `← Turnover (${t4})`;
           label6 = ev.entrySide === 'Right Goal' ? `Right → Mark (${t6})` : `Right → Turnover (${t6})`;
-        } else if (ev.type === 'Kick-in') {
-          label4 = ev.entrySide === 'Right Def' ? `← Retained (${t4})` : `← Turnover (${t4})`;
-          label6 = ev.entrySide === 'Left Def' ? `Right → Retained (${t6})` : `Right → Turnover (${t6})`;
-        } else {
-          label4 = `← Clearance (${t4})`;
-          label6 = `Right → Clearance (${t6})`;
-        }
-
-        grid.innerHTML = `
-          <div class="key-card" onclick="handleNumpadDigit('4')"><span>${label4}</span><span class="kbd">4</span></div>
-          <div class="key-card" onclick="handleNumpadDigit('5')"><span>Neutral / Stoppage</span><span class="kbd">5</span></div>
-          <div class="key-card" onclick="handleNumpadDigit('6')"><span>${label6}</span><span class="kbd">6</span></div>
-        `;
-      }
-    }
-  }
-
-  function deleteEvent(id) {
-    const target = events.find(e => e.id === id);
-    if (!target) return;
-    pushUndoSnapshot(`Delete ${target.type}`);
-    events = events.filter(e => e.id !== id);
-    if (selectedId === id) {
-      const ordered = getOrderedEvents();
-      selectedId = ordered[0] ? ordered[0].id : null;
-    }
-    saveEvents();
-    updateSelectedTimingUI();
-    renderEvents();
-    renderHUD();
-  }
-
-  function clearEvents() {
-    if (events.length === 0) return;
-    if (!confirm('Clear all tagged events?')) return;
-    pushUndoSnapshot('Clear all events');
-    events = [];
-    selectedId = null;
-    saveEvents();
-    updateSelectedTimingUI();
-    renderEvents();
-    renderHUD();
-  }
-
-  function getGroupKey(ev) {
-    if (sortMode === 'group_type') return ev.type || 'Other';
-    if (sortMode === 'group_quarter') return ev.quarter || 'Q1';
-    if (sortMode === 'group_outcome') return ev.outcomeCategory || 'Awaiting Pass 2';
-    return null;
-  }
-
-  function renderEvents() {
-    const list = document.getElementById('logList');
-    document.getElementById('countLabel').textContent = events.length;
-
-    const ordered = getOrderedEvents();
-    let lastGroup = null;
-
-    list.innerHTML = ordered.map(ev => {
-      const grp = getGroupKey(ev);
-      let dividerHtml = '';
-      if (grp && grp !== lastGroup) {
-        lastGroup = grp;
-        dividerHtml = `<div class="group-divider">${grp}</div>`;
-      }
-
-      const isSelected = ev.id === selectedId;
-      const statusClass = ev.outcomeLabel ? 'resolved' : 'pending';
-      const badgeClass = ev.teamWinner === 'Home' ? 'home' : (ev.teamWinner === 'Away' ? 'away' : 'neutral');
-      const locText = [ev.entrySide, ev.zone].filter(Boolean).join(' • ');
-      const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
-      const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
-      const post = ev.postSec !== undefined ? ev.postSec : def.post;
-      const clipStart = Math.max(0, ev.time - pre);
-      const clipEnd = ev.time + post;
-
-      const outText = ev.outcomeLabel
-        ? `${ev.outcomeLabel}${ev.exitCompass ? ' → ' + ev.exitCompass : ''}`
-        : 'Awaiting Pass 2';
-
-      return `
-        ${dividerHtml}
-        <div class="event-row ${statusClass} ${isSelected ? 'selected' : ''}" onclick="selectEvent('${ev.id}', true)">
-          <div>
-            <div class="ts">${ev.quarter || 'Q1'} ${formatTime(ev.time)}</div>
-            <div class="clip-span">-${pre}s / +${post}s</div>
-          </div>
-          <div class="meta">
-            <div class="title-line">${ev.type || 'Event'} ${locText ? `<span style="color:var(--muted);font-weight:400;">(${locText})</span>` : ''}</div>
-            <div class="sub-line">${outText} • Clip ${formatTime(clipStart)}–${formatTime(clipEnd)}</div>
-          </div>
-          <div>
-            ${ev.outcomeLabel ? `<span class="badge ${badgeClass}">${ev.teamWinner}</span>` : `<span class="badge">P1</span>`}
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  function exportCSV() {
-    const headers = [
-      'Quarter', 'Timestamp', 'Seconds', 'Pre_Sec', 'Post_Sec',
-      'Clip_Start_Sec', 'Clip_End_Sec', 'Event_Type', 'Entry_Side',
-      'Zone', 'Outcome_Key', 'Team_Winner', 'Outcome_Category', 'Outcome_Detail', 'Exit_Compass'
-    ];
-    const ordered = getOrderedEvents();
-    const rows = ordered.map(e => {
-      const def = categoryWindows[e.type] || { pre: 3, post: 7 };
-      const pre = e.preSec !== undefined ? e.preSec : def.pre;
-      const post = e.postSec !== undefined ? e.postSec : def.post;
-      const start = Math.max(0, Number((e.time - pre).toFixed(1)));
-      const end = Number((e.time + post).toFixed(1));
-      return [
-        e.quarter || '',
-        formatTime(e.time),
-        e.time,
-        pre,
-        post,
-        start,
-        end,
-        `"${e.type || ''}"`,
-        `"${e.entrySide || ''}"`,
-        `"${e.zone || ''}"`,
-        e.outcomeKey || '',
-        `"${e.teamWinner || ''}"`,
-        `"${e.outcomeCategory || ''}"`,
-        `"${e.outcomeLabel || ''}"`,
-        `"${e.exitCompass || ''}"`
-      ].join(',');
-    });
-
-    const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `footytag_${document.getElementById('quarterSelect').value}_${new Date().toISOString().slice(0,10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  loadPresetInputs();
-  updateSelectedTimingUI();
-  updateUndoUI();
-  renderHUD();
-  renderEvents();
-</script>
-<script src="https://www.youtube.com/iframe_api" async></script>
-</body>
-</html>
+        } else if
