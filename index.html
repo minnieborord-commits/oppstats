@@ -1,29 +1,513 @@
-// Stores the last completed event's prompt state so Backspace can step back into it
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FootyTag — Two-Pass AFL Video Logger</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-alt: #0b1120;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: var(--panel-alt);
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .brand { font-weight: 800; font-size: 1.05rem; letter-spacing: 0.4px; color: var(--accent); }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  input[type="text"], input[type="number"], select {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 0.85rem;
+  }
+  input[type="text"] { width: 210px; }
+  input[type="number"] { width: 54px; padding: 4px 6px; text-align: center; }
+  button {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+  button.active-pass1 { background: var(--green); color: #052e16; border-color: var(--green); }
+  button.active-pass2 { background: var(--amber); color: #451a03; border-color: var(--amber); }
+  button.danger { border-color: var(--red); color: var(--red); }
+  button.mini { padding: 3px 7px; font-size: 0.76rem; }
+  .main {
+    display: grid;
+    grid-template-columns: 1.48fr 1fr;
+    flex: 1;
+    min-height: 0;
+  }
+  .left-pane {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+    padding: 12px;
+    gap: 10px;
+  }
+  .video-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  #player { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .transport-bar, .timing-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--panel);
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    font-size: 0.82rem;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .live-clock {
+    font-family: monospace;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--accent);
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 6px;
+    letter-spacing: 0.5px;
+    min-width: 78px;
+    text-align: center;
+  }
+  .live-clock.locked {
+    color: var(--amber);
+    border-color: var(--amber);
+    background: rgba(245, 158, 11, 0.12);
+  }
+  .timing-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .hud {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .hud-banner {
+    font-size: 0.95rem;
+    font-weight: 700;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--panel-alt);
+    border-left: 4px solid var(--accent);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .hud-banner.awaiting { border-left-color: var(--amber); color: var(--amber); }
+  .toast-msg {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--green);
+  }
+  .hud-body {
+    display: grid;
+    grid-template-columns: 1fr 270px;
+    gap: 12px;
+    align-items: center;
+  }
+  .hud-body.no-diagram {
+    grid-template-columns: 1fr;
+  }
+  .keymap-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    font-size: 0.78rem;
+  }
+  .key-card {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+  }
+  .key-card:hover { border-color: var(--accent); }
+  .key-card.score-key { border-color: rgba(245, 158, 11, 0.6); }
+  .kbd {
+    background: var(--border);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: monospace;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .diagram-box {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .diagram-caption {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 4px;
+    text-align: center;
+    font-weight: 600;
+  }
+  .right-pane {
+    display: flex;
+    flex-direction: column;
+    background: var(--panel-alt);
+    min-height: 300px;
+    max-height: calc(100vh - 58px);
+  }
+  .log-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--panel);
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .log-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .group-divider {
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--accent);
+    background: #131c31;
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 5px;
+    margin-top: 4px;
+  }
+  .event-row {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: grid;
+    grid-template-columns: 74px 1fr auto;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.83rem;
+    cursor: pointer;
+  }
+  .event-row.selected { border-color: var(--amber); background: #27201c; }
+  .event-row.pending { border-left: 3px solid var(--muted); }
+  .event-row.resolved { border-left: 3px solid var(--green); }
+  .event-row.scoring { border-left: 3px solid var(--amber); background: #1c202a; }
+  .ts { font-family: monospace; color: var(--accent); font-weight: 700; }
+  .clip-span { font-family: monospace; font-size: 0.72rem; color: var(--muted); }
+  .title-line { font-weight: 700; }
+  .sub-line { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+  .link-line { font-size: 0.74rem; color: var(--amber); font-weight: 600; margin-top: 2px; }
+  .badge {
+    font-size: 0.72rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+  }
+  .badge.home { color: var(--green); border-color: var(--green); }
+  .badge.away { color: var(--red); border-color: var(--red); }
+  .badge.neutral { color: var(--amber); border-color: var(--amber); }
+  @media (max-width: 980px) {
+    .main { grid-template-columns: 1fr; }
+    .hud-body { grid-template-columns: 1fr; }
+    .right-pane { max-height: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">FOOTYTAG // 2-PASS</div>
+  <div class="controls">
+    <input type="text" id="ytUrl" placeholder="Paste YouTube URL or Video ID..." />
+    <button class="primary" onclick="loadVideo()">Load</button>
+    <select id="quarterSelect">
+      <option value="Q1">Q1</option>
+      <option value="Q2">Q2</option>
+      <option value="Q3">Q3</option>
+      <option value="Q4">Q4</option>
+    </select>
+    <button id="dirToggle" onclick="toggleHomeDir()">Home Kicks: L → R</button>
+    <button id="pass1Btn" class="active-pass1" onclick="setPass(1)">PASS 1: Events</button>
+    <button id="pass2Btn" class="active-pass2" onclick="setPass(2)">PASS 2: Outcomes</button>
+    <button id="undoBtn" onclick="undoLastAction()" disabled>Undo [⌫ / Z]</button>
+    <button onclick="exportCSV()">Export CSV</button>
+    <button class="danger" onclick="clearEvents()">Clear</button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="left-pane">
+    <div class="video-wrap">
+      <span>Paste a YouTube link above and click Load</span>
+      <div id="player"></div>
+    </div>
+
+    <div class="transport-bar">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button onclick="seekRel(-5)">-5s [←]</button>
+        <button onclick="togglePlay()">Play/Pause [Space]</button>
+        <button onclick="seekRel(5)">+5s [→]</button>
+        <button onclick="restartSelectedClip()" style="border-color:var(--amber);color:var(--amber);">Restart Clip [R / 0]</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="liveClock" class="live-clock">00:00</span>
+        <span id="lockedClock" class="live-clock locked" style="display:none;">LOCKED 00:00</span>
+      </div>
+      <div>
+        Speed:
+        <button onclick="setRate(1)">1x</button>
+        <button onclick="setRate(1.5)">1.5x</button>
+        <button onclick="setRate(2)">2x</button>
+        <span id="rateLabel" style="margin-left:6px;color:var(--accent);font-weight:700;">1x</span>
+      </div>
+    </div>
+
+    <div class="timing-bar">
+      <div class="timing-group">
+        <span style="font-weight:700;color:var(--accent);">Category Defaults (s):</span>
+        <select id="presetCategory" onchange="loadPresetInputs()">
+          <option value="Centre Bounce">Centre Bounce</option>
+          <option value="Ball Up">Ball Up</option>
+          <option value="Boundary Throw-in">Boundary Throw-in</option>
+          <option value="Forward Entry">Forward Entry</option>
+          <option value="Kick-in">Kick-in</option>
+          <option value="Scoring Shot">Scoring Shot</option>
+        </select>
+        <label>Pre <input type="number" id="presetPre" min="0" max="30" step="1" onchange="savePresetInputs()"></label>
+        <label>Post <input type="number" id="presetPost" min="0" max="30" step="1" onchange="savePresetInputs()"></label>
+      </div>
+      <div class="timing-group" id="eventTweakBox">
+        <span style="font-weight:700;color:var(--amber);">Selected Clip:</span>
+        <button class="mini" onclick="tweakSelected('pre', -1)">Pre -1s</button>
+        <span id="selPreVal" style="font-family:monospace;">-</span>
+        <button class="mini" onclick="tweakSelected('pre', 1)">+1s</button>
+        <span style="color:var(--border);">|</span>
+        <button class="mini" onclick="tweakSelected('post', -1)">Post -1s</button>
+        <span id="selPostVal" style="font-family:monospace;">-</span>
+        <button class="mini" onclick="tweakSelected('post', 1)">+1s</button>
+      </div>
+    </div>
+
+    <div class="hud">
+      <div id="hudBanner" class="hud-banner">
+        <span id="hudText">PASS 1 READY — Tap Numpad to log event</span>
+        <span id="hudToast" class="toast-msg"></span>
+      </div>
+      <div id="hudBody" class="hud-body">
+        <div id="keymapContainer" class="keymap-grid"></div>
+        <div id="diagramContainer" class="diagram-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="right-pane">
+    <div class="log-header">
+      <span style="font-weight:700;font-size:0.9rem;">Tagged Events (<span id="countLabel">0</span>)</span>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <label style="font-size:0.76rem;color:var(--muted);">View:</label>
+        <select id="sortModeSelect" onchange="changeSortMode()">
+          <option value="time_desc">Newest First (Time ↓)</option>
+          <option value="time_asc">Chronological (Time ↑)</option>
+          <option value="group_type">Group by Event Type</option>
+          <option value="group_quarter">Group by Quarter</option>
+          <option value="pending_first">Unresolved First</option>
+          <option value="group_outcome">Group by Outcome</option>
+        </select>
+      </div>
+    </div>
+    <div id="logList" class="log-list"></div>
+  </div>
+</div>
+
+<script>
+  let player = null;
+  let ytReady = false;
+  let pendingVideoId = null;
+  let currentPass = 1;
+  let sortMode = 'time_desc';
+  let homeKicksRight = true;
+  let events = [];
+  let selectedId = null;
+  let inputState = { step: 'IDLE' };
+  let undoStack = [];
   let lastInputHistory = null;
+  let toastTimer = null;
+
+  const SCORE_LINK_WINDOW_SEC = 25;
+
+  const DEFAULT_WINDOWS = {
+    'Centre Bounce':     { pre: 3, post: 8 },
+    'Ball Up':           { pre: 3, post: 7 },
+    'Boundary Throw-in': { pre: 3, post: 7 },
+    'Forward Entry':     { pre: 4, post: 8 },
+    'Kick-in':           { pre: 3, post: 9 },
+    'Scoring Shot':      { pre: 6, post: 5 }
+  };
+
+  let categoryWindows = { ...DEFAULT_WINDOWS };
+  try {
+    const savedWin = JSON.parse(localStorage.getItem('footytag_windows_v1') || 'null');
+    if (savedWin && typeof savedWin === 'object') {
+      categoryWindows = { ...DEFAULT_WINDOWS, ...savedWin };
+    }
+  } catch (e) {}
+
+  try {
+    const raw = JSON.parse(localStorage.getItem('footytag_events_v2') || '[]');
+    if (Array.isArray(raw)) events = raw.filter(e => e && typeof e === 'object');
+  } catch (err) {
+    events = [];
+  }
+
+  // 1. Whole-Ground Grid (Ball Ups & Boundary Throw-ins)
+  const GROUND_ZONES = {
+    '7': 'Far Flank Left',     '8': 'Far Wing',        '9': 'Far Flank Right',
+    '4': 'Left Corridor 60m',  '5': 'Centre Corridor', '6': 'Right Corridor 60m',
+    '1': 'Near Flank Left',    '2': 'Near Wing',       '3': 'Near Flank Right'
+  };
+
+  // 2A. Left End 60m Grid (Left Goal Forward Entry [7] & Left Def Kick-in [1])
+  const END_LEFT_ZONES = {
+    '7': 'Far Deep (0-20m)',      '8': 'Far Mid (20-40m)',      '9': 'Far Shallow (40-60m)',
+    '4': 'Corridor Deep (0-20m)', '5': 'Corridor Mid (20-40m)', '6': 'Corridor Shallow (40-60m)',
+    '1': 'Near Deep (0-20m)',     '2': 'Near Mid (20-40m)',     '3': 'Near Shallow (40-60m)'
+  };
+
+  // 2B. Right End 60m Grid (Right Goal Forward Entry [9] & Right Def Kick-in [3])
+  const END_RIGHT_ZONES = {
+    '7': 'Far Shallow (40-60m)',      '8': 'Far Mid (20-40m)',      '9': 'Far Deep (0-20m)',
+    '4': 'Corridor Shallow (40-60m)', '5': 'Corridor Mid (20-40m)', '6': 'Corridor Deep (0-20m)',
+    '1': 'Near Shallow (40-60m)',     '2': 'Near Mid (20-40m)',     '3': 'Near Deep (0-20m)'
+  };
+
+  // 3. Stoppage Clearance Compass (Goal-to-Goal 4-6 axis, Far-to-Near 8-2 axis)
+  const COMPASS = {
+    '7': 'Far-Left (NW)',     '8': 'Far Wing (N)',      '9': 'Far-Right (NE)',
+    '4': 'Left Goal (W)',     '5': 'Hold / Congestion', '6': 'Right Goal (E)',
+    '1': 'Near-Left (SW)',    '2': 'Near Wing (S)',     '3': 'Near-Right (SE)'
+  };
+
+  function getZoneMap(gridType) {
+    if (gridType === 'END_LEFT') return END_LEFT_ZONES;
+    if (gridType === 'END_RIGHT') return END_RIGHT_ZONES;
+    return GROUND_ZONES;
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('hudToast');
+    if (!el) return;
+    el.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.textContent = ''; }, 2200);
+  }
+
+  function pushUndoSnapshot(actionLabel) {
+    undoStack.push({
+      label: actionLabel,
+      events: JSON.parse(JSON.stringify(events)),
+      selectedId: selectedId
+    });
+    if (undoStack.length > 30) undoStack.shift();
+    updateUndoUI();
+  }
+
+  function updateUndoUI() {
+    const btn = document.getElementById('undoBtn');
+    if (!btn) return;
+    btn.disabled = undoStack.length === 0 && inputState.step === 'IDLE';
+    btn.textContent = undoStack.length > 0 ? `Undo (${undoStack.length}) [⌫ / Z]` : 'Undo [⌫ / Z]';
+  }
 
   function undoLastAction() {
     // 1. If currently waiting for a Zone, Score End, or Compass key -> cancel just this step
     if (inputState.step !== 'IDLE') {
       inputState = { step: 'IDLE' };
+      updateUndoUI();
       renderHUD();
       showToast('Cancelled pending keystroke');
       return;
     }
 
     // 2. If we just completed a 2-tap entry (Zone, Score End, or Compass),
-    //    step back into the exact prompt with the ORIGINAL timestamp preserved.
+    //    step back into that exact prompt with the ORIGINAL timestamp preserved.
     if (lastInputHistory && undoStack.length > 0) {
       const snap = undoStack.pop();
       events = snap.events;
       selectedId = snap.selectedId;
-      inputState = lastInputHistory; // Restores step, type, side, gridType, and original time
+      inputState = lastInputHistory;
       lastInputHistory = null;
       saveEvents();
       updateUndoUI();
       updateSelectedTimingUI();
       renderEvents();
       renderHUD();
-      showToast(`Stepped back — re-enter key (kept ${formatTime(inputState.time || 0)})`);
+      const lockedStr = inputState.time !== undefined ? ` (kept ${formatTime(inputState.time)})` : '';
+      showToast(`Stepped back — re-enter key${lockedStr}`);
       return;
     }
 
@@ -39,3 +523,397 @@
     renderHUD();
     showToast(`Undid: ${snap.label}`);
   }
+
+  function restartSelectedClip() {
+    const ev = events.find(e => e.id === selectedId);
+    if (!ev) return;
+    const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+    const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
+    const startSec = Math.max(0, ev.time - pre);
+    if (player && player.seekTo) {
+      player.seekTo(startSec, true);
+      if (player.playVideo) player.playVideo();
+    }
+    showToast(`Restarted ${formatTime(startSec)}`);
+  }
+
+  window.onYouTubeIframeAPIReady = function() {
+    ytReady = true;
+    if (pendingVideoId) createPlayer(pendingVideoId);
+  };
+
+  function createPlayer(videoId) {
+    if (player && player.loadVideoById) {
+      player.loadVideoById(videoId);
+      return;
+    }
+    player = new YT.Player('player', {
+      height: '100%',
+      width: '100%',
+      videoId: videoId,
+      playerVars: { rel: 0, modestbranding: 1, playsinline: 1 }
+    });
+  }
+
+  function extractVideoId(input) {
+    const trimmed = (input || '').trim();
+    const reg = /(?:v=|\/embed\/|youtu\.be\/|\/v\/|\/shorts\/)([a-zA-Z0-9_-]{11})/;
+    const match = trimmed.match(reg);
+    return match ? match[1] : (trimmed.length === 11 ? trimmed : null);
+  }
+
+  function loadVideo() {
+    const id = extractVideoId(document.getElementById('ytUrl').value);
+    if (!id) return;
+    if (ytReady && window.YT && window.YT.Player) {
+      createPlayer(id);
+    } else {
+      pendingVideoId = id;
+    }
+  }
+
+  function togglePlay() {
+    if (!player || !player.getPlayerState) return;
+    player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo();
+  }
+
+  function seekRel(sec) {
+    if (!player || !player.getCurrentTime) return;
+    player.seekTo(Math.max(0, player.getCurrentTime() + sec), true);
+  }
+
+  function setRate(rate) {
+    if (!player || !player.setPlaybackRate) return;
+    player.setPlaybackRate(rate);
+    document.getElementById('rateLabel').textContent = rate + 'x';
+  }
+
+  function toggleHomeDir() {
+    homeKicksRight = !homeKicksRight;
+    document.getElementById('dirToggle').textContent = homeKicksRight ? 'Home Kicks: L → R' : 'Home Kicks: R → L';
+    renderHUD();
+    renderEvents();
+  }
+
+  function loadPresetInputs() {
+    const cat = document.getElementById('presetCategory').value;
+    const win = categoryWindows[cat] || { pre: 3, post: 7 };
+    document.getElementById('presetPre').value = win.pre;
+    document.getElementById('presetPost').value = win.post;
+  }
+
+  function savePresetInputs() {
+    const cat = document.getElementById('presetCategory').value;
+    const pre = Math.max(0, Number(document.getElementById('presetPre').value) || 0);
+    const post = Math.max(0, Number(document.getElementById('presetPost').value) || 0);
+    categoryWindows[cat] = { pre, post };
+    try { localStorage.setItem('footytag_windows_v1', JSON.stringify(categoryWindows)); } catch (e) {}
+  }
+
+  function tweakSelected(field, delta) {
+    const ev = events.find(e => e.id === selectedId);
+    if (!ev) return;
+    lastInputHistory = null;
+    pushUndoSnapshot(`Adjust ${field} window`);
+    const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+    if (ev.preSec === undefined) ev.preSec = def.pre;
+    if (ev.postSec === undefined) ev.postSec = def.post;
+
+    if (field === 'pre') {
+      ev.preSec = Math.max(0, ev.preSec + delta);
+      if (player && player.seekTo) {
+        player.seekTo(Math.max(0, ev.time - ev.preSec), true);
+      }
+    } else {
+      ev.postSec = Math.max(0, ev.postSec + delta);
+    }
+    saveEvents();
+    updateSelectedTimingUI();
+    renderEvents();
+  }
+
+  function updateSelectedTimingUI() {
+    const ev = events.find(e => e.id === selectedId);
+    const preEl = document.getElementById('selPreVal');
+    const postEl = document.getElementById('selPostVal');
+    if (!ev) {
+      preEl.textContent = '-';
+      postEl.textContent = '-';
+      return;
+    }
+    const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+    const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
+    const post = ev.postSec !== undefined ? ev.postSec : def.post;
+    preEl.textContent = `${pre}s`;
+    postEl.textContent = `${post}s`;
+  }
+
+  function changeSortMode() {
+    sortMode = document.getElementById('sortModeSelect').value;
+    renderEvents();
+  }
+
+  function getOrderedEvents() {
+    const list = [...events];
+    const qOrder = { Q1: 1, Q2: 2, Q3: 3, Q4: 4 };
+    const cmpTimeAsc = (a, b) => (qOrder[a.quarter] || 9) - (qOrder[b.quarter] || 9) || a.time - b.time;
+    const cmpTimeDesc = (a, b) => (qOrder[b.quarter] || 9) - (qOrder[a.quarter] || 9) || b.time - a.time;
+
+    if (sortMode === 'time_desc') return list.sort(cmpTimeDesc);
+    if (sortMode === 'time_asc') return list.sort(cmpTimeAsc);
+    if (sortMode === 'group_type') return list.sort((a, b) => (a.type || '').localeCompare(b.type || '') || cmpTimeAsc(a, b));
+    if (sortMode === 'group_quarter') return list.sort(cmpTimeAsc);
+    if (sortMode === 'pending_first') return list.sort((a, b) => Number(Boolean(a.outcomeLabel)) - Number(Boolean(b.outcomeLabel)) || cmpTimeAsc(a, b));
+    if (sortMode === 'group_outcome') return list.sort((a, b) => (a.outcomeCategory || 'ZZZ').localeCompare(b.outcomeCategory || 'ZZZ') || cmpTimeAsc(a, b));
+    return list;
+  }
+
+  function setPass(passNum) {
+    currentPass = passNum;
+    inputState = { step: 'IDLE' };
+    lastInputHistory = null;
+    document.getElementById('pass1Btn').className = passNum === 1 ? 'active-pass1' : '';
+    document.getElementById('pass2Btn').className = passNum === 2 ? 'active-pass2' : '';
+
+    if (passNum === 1) {
+      sortMode = 'time_desc';
+      document.getElementById('sortModeSelect').value = 'time_desc';
+    } else {
+      if (sortMode === 'time_desc') {
+        sortMode = 'time_asc';
+        document.getElementById('sortModeSelect').value = 'time_asc';
+      }
+      const ordered = getOrderedEvents();
+      if (ordered.length > 0) {
+        const firstUnresolved = ordered.find(e => !e.outcomeLabel && e.type !== 'Scoring Shot');
+        selectEvent((firstUnresolved || ordered[0]).id, true);
+      }
+    }
+    updateUndoUI();
+    renderHUD();
+    renderEvents();
+  }
+
+  function formatTime(sec) {
+    const s = Math.floor(Math.max(0, Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function resolveDirectionWinner(key456) {
+    if (key456 === '5') return { team: 'Neutral', dirLabel: 'Neutral' };
+    if (key456 === '4') {
+      return {
+        team: homeKicksRight ? 'Away' : 'Home',
+        dirLabel: '← Left (R→L)'
+      };
+    }
+    return {
+      team: homeKicksRight ? 'Home' : 'Away',
+      dirLabel: 'Right → (L→R)'
+    };
+  }
+
+  function isStoppageType(type) {
+    return type === 'Centre Bounce' || type === 'Ball Up' || type === 'Boundary Throw-in';
+  }
+
+  function getScoreLinkInfo(ev) {
+    if (ev.type === 'Scoring Shot') {
+      const prior = events
+        .filter(e => e.quarter === ev.quarter && e.type !== 'Scoring Shot' && e.time <= ev.time && (ev.time - e.time) <= SCORE_LINK_WINDOW_SEC)
+        .sort((a, b) => b.time - a.time)[0];
+      if (!prior) return '';
+      const diff = Math.round(ev.time - prior.time);
+      return `From: ${prior.type} (${formatTime(prior.time)}, ${diff}s prior)`;
+    } else {
+      const nextScore = events
+        .filter(e => e.quarter === ev.quarter && e.type === 'Scoring Shot' && e.time >= ev.time && (e.time - ev.time) <= SCORE_LINK_WINDOW_SEC)
+        .sort((a, b) => a.time - b.time)[0];
+      if (!nextScore) return '';
+      const diff = Math.round(nextScore.time - ev.time);
+      return `→ Scoring Shot (${nextScore.teamWinner || 'Team'}, +${diff}s)`;
+    }
+  }
+
+  function saveEvents() {
+    try { localStorage.setItem('footytag_events_v2', JSON.stringify(events)); } catch (e) {}
+  }
+
+  function addEvent(type, extra = {}) {
+    pushUndoSnapshot(`Add ${type}`);
+    const t = extra.time !== undefined ? extra.time : (player && player.getCurrentTime ? player.getCurrentTime() : 0);
+    const win = categoryWindows[type] || { pre: 3, post: 7 };
+    const ev = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      quarter: document.getElementById('quarterSelect').value,
+      time: Number((Number(t) || 0).toFixed(1)),
+      preSec: win.pre,
+      postSec: win.post,
+      type,
+      entrySide: extra.entrySide || '',
+      zone: extra.zone || '',
+      outcomeKey: extra.outcomeKey || '',
+      outcomeCategory: extra.outcomeCategory || '',
+      outcomeLabel: extra.outcomeLabel || '',
+      teamWinner: extra.teamWinner || '',
+      exitCompass: ''
+    };
+    events.push(ev);
+    selectedId = ev.id;
+    saveEvents();
+    updateSelectedTimingUI();
+    renderEvents();
+  }
+
+  function selectEvent(id, seek = true) {
+    selectedId = id;
+    inputState = { step: 'IDLE' };
+    const ev = events.find(e => e.id === id);
+    if (ev && seek && player && player.seekTo) {
+      const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+      const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
+      player.seekTo(Math.max(0, ev.time - pre), true);
+    }
+    updateSelectedTimingUI();
+    updateUndoUI();
+    renderHUD();
+    renderEvents();
+  }
+
+  function advanceToNextEvent() {
+    const ordered = getOrderedEvents();
+    const idx = ordered.findIndex(e => e.id === selectedId);
+    if (idx >= 0 && idx + 1 < ordered.length) {
+      selectEvent(ordered[idx + 1].id, true);
+    } else {
+      inputState = { step: 'IDLE' };
+      updateUndoUI();
+      renderHUD();
+      renderEvents();
+    }
+  }
+
+  function handleNumpadDigit(digit) {
+    if (currentPass === 1) {
+      if (inputState.step === 'P1_SCORE_END') {
+        if (digit === '4' || digit === '6') {
+          lastInputHistory = { ...inputState };
+          const resolved = resolveDirectionWinner(digit);
+          const side = digit === '4' ? 'Left Goal' : 'Right Goal';
+          addEvent('Scoring Shot', {
+            time: inputState.time,
+            entrySide: side,
+            zone: '',
+            outcomeKey: digit,
+            teamWinner: resolved.team,
+            outcomeCategory: 'Scoring Shot',
+            outcomeLabel: `Scoring Shot (${resolved.team} ${resolved.dirLabel})`
+          });
+          inputState = { step: 'IDLE' };
+          updateUndoUI();
+          showToast(`Logged Scoring Shot (${resolved.team})`);
+          renderHUD();
+        }
+        return;
+      }
+
+      if (inputState.step === 'P1_ZONE') {
+        lastInputHistory = { ...inputState };
+        const zMap = getZoneMap(inputState.gridType);
+        addEvent(inputState.type, {
+          time: inputState.time,
+          entrySide: inputState.side,
+          zone: zMap[digit]
+        });
+        inputState = { step: 'IDLE' };
+        updateUndoUI();
+        renderHUD();
+        return;
+      }
+
+      const now = player && player.getCurrentTime ? player.getCurrentTime() : 0;
+      if (digit === '8') {
+        inputState = { step: 'P1_SCORE_END', time: now };
+      } else if (digit === '5') {
+        lastInputHistory = null;
+        addEvent('Centre Bounce', { time: now, zone: 'Centre Corridor' });
+      } else if (digit === '4') {
+        inputState = { step: 'P1_ZONE', gridType: 'GROUND', type: 'Ball Up', side: '', time: now };
+      } else if (digit === '6') {
+        inputState = { step: 'P1_ZONE', gridType: 'GROUND', type: 'Boundary Throw-in', side: '', time: now };
+      } else if (digit === '7') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_LEFT', type: 'Forward Entry', side: 'Left Goal', time: now };
+      } else if (digit === '9') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_RIGHT', type: 'Forward Entry', side: 'Right Goal', time: now };
+      } else if (digit === '1') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_LEFT', type: 'Kick-in', side: 'Left Def', time: now };
+      } else if (digit === '3') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_RIGHT', type: 'Kick-in', side: 'Right Def', time: now };
+      }
+      updateUndoUI();
+      renderHUD();
+      return;
+    }
+
+    if (currentPass === 2) {
+      const ev = events.find(e => e.id === selectedId);
+      if (!ev) return;
+
+      if (inputState.step === 'P2_COMPASS') {
+        lastInputHistory = { ...inputState };
+        pushUndoSnapshot(`Resolve ${ev.type}`);
+        const resolved = resolveDirectionWinner(inputState.outcomeKey);
+        ev.outcomeKey = inputState.outcomeKey;
+        ev.teamWinner = resolved.team;
+        ev.outcomeCategory = 'Clearance';
+        ev.outcomeLabel = `Clearance (${resolved.team} ${resolved.dirLabel})`;
+        ev.exitCompass = COMPASS[digit];
+        saveEvents();
+        advanceToNextEvent();
+        return;
+      }
+
+      if (digit === '4' || digit === '5' || digit === '6') {
+        if (ev.type === 'Scoring Shot') {
+          lastInputHistory = null;
+          pushUndoSnapshot('Update Scoring Shot');
+          const resolved = resolveDirectionWinner(digit);
+          ev.outcomeKey = digit;
+          ev.teamWinner = resolved.team;
+          ev.entrySide = digit === '4' ? 'Left Goal' : (digit === '6' ? 'Right Goal' : '');
+          ev.outcomeCategory = 'Scoring Shot';
+          ev.outcomeLabel = `Scoring Shot (${resolved.team} ${resolved.dirLabel})`;
+          saveEvents();
+          advanceToNextEvent();
+        } else if (isStoppageType(ev.type)) {
+          if (digit === '5') {
+            lastInputHistory = null;
+            pushUndoSnapshot(`Resolve ${ev.type}`);
+            ev.outcomeKey = '5';
+            ev.teamWinner = 'Neutral';
+            ev.outcomeCategory = 'Neutral / Stoppage';
+            ev.outcomeLabel = 'Repeat Stoppage / Neutral';
+            ev.exitCompass = '';
+            saveEvents();
+            advanceToNextEvent();
+          } else {
+            inputState = { step: 'P2_COMPASS', outcomeKey: digit };
+            updateUndoUI();
+            renderHUD();
+          }
+        } else {
+          lastInputHistory = null;
+          pushUndoSnapshot(`Resolve ${ev.type}`);
+          const resolved = resolveDirectionWinner(digit);
+          ev.outcomeKey = digit;
+          ev.teamWinner = resolved.team;
+          ev.exitCompass = '';
+
+          if (digit === '5') {
+            ev.outcomeCategory = 'Neutral / Stoppage';
+            ev.outcomeLabel = 'Stoppage / Neutral Spoil';
+          } else if (ev.type === 'Forward Entry') {
+            const retained = (ev.entrySide === 'Right Goal' && digit === '6') ||
+                             (ev.entrySide ===
