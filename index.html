@@ -484,7 +484,6 @@
   }
 
   function undoLastAction() {
-    // 1. If currently waiting for a Zone, Score End, or Compass key -> cancel just this step
     if (inputState.step !== 'IDLE') {
       inputState = { step: 'IDLE' };
       updateUndoUI();
@@ -493,8 +492,6 @@
       return;
     }
 
-    // 2. If we just completed a 2-tap entry (Zone, Score End, or Compass),
-    //    step back into that exact prompt with the ORIGINAL timestamp preserved.
     if (lastInputHistory && undoStack.length > 0) {
       const snap = undoStack.pop();
       events = snap.events;
@@ -511,7 +508,6 @@
       return;
     }
 
-    // 3. Otherwise, do a normal full-action undo
     if (undoStack.length === 0) return;
     const snap = undoStack.pop();
     events = snap.events;
@@ -554,8 +550,7 @@
       playerVars: {
         rel: 0,
         modestbranding: 1,
-        playsinline: 1,
-        origin: window.location.origin
+        playsinline: 1
       },
       events: {
         onReady: () => console.log('YT Player ready:', videoId),
@@ -862,4 +857,526 @@
       } else if (digit === '9') {
         inputState = { step: 'P1_ZONE', gridType: 'END_RIGHT', type: 'Forward Entry', side: 'Right Goal', time: now };
       } else if (digit === '1') {
-        inputState = { step: 'P1
+        inputState = { step: 'P1_ZONE', gridType: 'END_LEFT', type: 'Kick-in', side: 'Left Def', time: now };
+      } else if (digit === '3') {
+        inputState = { step: 'P1_ZONE', gridType: 'END_RIGHT', type: 'Kick-in', side: 'Right Def', time: now };
+      }
+      updateUndoUI();
+      renderHUD();
+      return;
+    }
+
+    if (currentPass === 2) {
+      const ev = events.find(e => e.id === selectedId);
+      if (!ev) return;
+
+      if (inputState.step === 'P2_COMPASS') {
+        lastInputHistory = { ...inputState };
+        pushUndoSnapshot(`Resolve ${ev.type}`);
+        const resolved = resolveDirectionWinner(inputState.outcomeKey);
+        ev.outcomeKey = inputState.outcomeKey;
+        ev.teamWinner = resolved.team;
+        ev.outcomeCategory = 'Clearance';
+        ev.outcomeLabel = `Clearance (${resolved.team} ${resolved.dirLabel})`;
+        ev.exitCompass = COMPASS[digit];
+        saveEvents();
+        advanceToNextEvent();
+        return;
+      }
+
+      if (digit === '4' || digit === '5' || digit === '6') {
+        if (ev.type === 'Scoring Shot') {
+          lastInputHistory = null;
+          pushUndoSnapshot('Update Scoring Shot');
+          const resolved = resolveDirectionWinner(digit);
+          ev.outcomeKey = digit;
+          ev.teamWinner = resolved.team;
+          ev.entrySide = digit === '4' ? 'Left Goal' : (digit === '6' ? 'Right Goal' : '');
+          ev.outcomeCategory = 'Scoring Shot';
+          ev.outcomeLabel = `Scoring Shot (${resolved.team} ${resolved.dirLabel})`;
+          saveEvents();
+          advanceToNextEvent();
+        } else if (isStoppageType(ev.type)) {
+          if (digit === '5') {
+            lastInputHistory = null;
+            pushUndoSnapshot(`Resolve ${ev.type}`);
+            ev.outcomeKey = '5';
+            ev.teamWinner = 'Neutral';
+            ev.outcomeCategory = 'Neutral / Stoppage';
+            ev.outcomeLabel = 'Repeat Stoppage / Neutral';
+            ev.exitCompass = '';
+            saveEvents();
+            advanceToNextEvent();
+          } else {
+            inputState = { step: 'P2_COMPASS', outcomeKey: digit };
+            updateUndoUI();
+            renderHUD();
+          }
+        } else {
+          lastInputHistory = null;
+          pushUndoSnapshot(`Resolve ${ev.type}`);
+          const resolved = resolveDirectionWinner(digit);
+          ev.outcomeKey = digit;
+          ev.teamWinner = resolved.team;
+          ev.exitCompass = '';
+
+          if (digit === '5') {
+            ev.outcomeCategory = 'Neutral / Stoppage';
+            ev.outcomeLabel = 'Stoppage / Neutral Spoil';
+          } else if (ev.type === 'Forward Entry') {
+            const retained = (ev.entrySide === 'Right Goal' && digit === '6') ||
+                             (ev.entrySide === 'Left Goal' && digit === '4');
+            ev.outcomeCategory = retained ? 'Mark / Retained' : 'Turnover';
+            ev.outcomeLabel = `${ev.outcomeCategory} (${resolved.team} ${resolved.dirLabel})`;
+          } else if (ev.type === 'Kick-in') {
+            const retained = (ev.entrySide === 'Left Def' && digit === '6') ||
+                             (ev.entrySide === 'Right Def' && digit === '4');
+            ev.outcomeCategory = retained ? 'Mark / Retained' : 'Turnover';
+            ev.outcomeLabel = `${ev.outcomeCategory} (${resolved.team} ${resolved.dirLabel})`;
+          }
+          saveEvents();
+          advanceToNextEvent();
+        }
+      }
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+
+    if (e.key === 'Backspace' || e.key === 'z' || e.key === 'Z') {
+      e.preventDefault();
+      undoLastAction();
+      return;
+    }
+
+    if (e.key === 'r' || e.key === 'R' || e.key === '0' || e.code === 'Numpad0') {
+      e.preventDefault();
+      restartSelectedClip();
+      return;
+    }
+
+    let digit = null;
+    if (e.code && e.code.startsWith('Numpad') && e.code.length === 7) {
+      const d = e.code.slice(6);
+      if (d >= '1' && d <= '9') digit = d;
+    } else if (e.key >= '1' && e.key <= '9') {
+      digit = e.key;
+    }
+
+    if (digit) {
+      e.preventDefault();
+      handleNumpadDigit(digit);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      inputState = { step: 'IDLE' };
+      updateUndoUI();
+      renderHUD();
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      seekRel(-5);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      seekRel(5);
+    } else if (e.key === 'ArrowUp' && currentPass === 2) {
+      e.preventDefault();
+      const ordered = getOrderedEvents();
+      const idx = ordered.findIndex(ev => ev.id === selectedId);
+      if (idx > 0) selectEvent(ordered[idx - 1].id, true);
+    } else if (e.key === 'ArrowDown' && currentPass === 2) {
+      e.preventDefault();
+      const ordered = getOrderedEvents();
+      const idx = ordered.findIndex(ev => ev.id === selectedId);
+      if (idx >= 0 && idx + 1 < ordered.length) selectEvent(ordered[idx + 1].id, true);
+    } else if (e.key === 'Delete' && selectedId) {
+      e.preventDefault();
+      deleteEvent(selectedId);
+    }
+  });
+
+  function renderDiagramSVG(mode) {
+    if (mode === 'GROUND') {
+      return `
+        <svg viewBox="0 0 250 144" width="246" height="142">
+          <ellipse cx="125" cy="72" rx="116" ry="62" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+          <rect x="103" y="50" width="44" height="44" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2"/>
+          <line x1="125" y1="10" x2="125" y2="134" stroke="#94a3b8" stroke-width="1"/>
+          <path d="M 52 17 Q 78 72 52 127" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+          <path d="M 198 17 Q 172 72 198 127" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+          <line x1="15" y1="50" x2="235" y2="50" stroke="#334155" stroke-width="1"/>
+          <line x1="15" y1="94" x2="235" y2="94" stroke="#334155" stroke-width="1"/>
+          <text x="125" y="20" fill="#94a3b8" font-size="7.5" text-anchor="middle">FAR SIDE</text>
+          <text x="125" y="131" fill="#94a3b8" font-size="7.5" text-anchor="middle">NEAR SIDE (CAM)</text>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11" text-anchor="middle">
+            <text x="42" y="38">7</text><text x="125" y="38">8</text><text x="208" y="38">9</text>
+            <text x="42" y="76">4</text><text x="125" y="76" fill="#38bdf8">5</text><text x="208" y="76">6</text>
+            <text x="42" y="114">1</text><text x="125" y="114">2</text><text x="208" y="114">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">Whole Ground • 60m Arcs & Lanes</div>
+      `;
+    }
+    if (mode === 'END_LEFT') {
+      return `
+        <svg viewBox="0 0 250 150" width="246" height="148">
+          <defs>
+            <clipPath id="clipLeftEnd">
+              <path d="M 232 18 C 110 14, 34 32, 24 62 L 24 94 C 34 124, 110 142, 232 138 Z"/>
+            </clipPath>
+          </defs>
+          <path d="M 232 18 C 110 14, 34 32, 24 62 L 24 94 C 34 124, 110 142, 232 138 Z" fill="#143326"/>
+          <g clip-path="url(#clipLeftEnd)">
+            <line x1="20" y1="56" x2="235" y2="56" stroke="#334155" stroke-width="1"/>
+            <line x1="20" y1="100" x2="235" y2="100" stroke="#334155" stroke-width="1"/>
+            <circle cx="24" cy="78" r="64" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,3"/>
+            <circle cx="24" cy="78" r="126" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,3"/>
+            <circle cx="24" cy="78" r="188" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,3"/>
+            <rect x="24" y="67" width="20" height="22" fill="rgba(245,158,11,0.12)" stroke="#f8fafc" stroke-width="1.2"/>
+          </g>
+          <path d="M 232 18 C 110 14, 34 32, 24 62 L 24 94 C 34 124, 110 142, 232 138" fill="none" stroke="#38bdf8" stroke-width="1.8"/>
+          <line x1="21" y1="62" x2="27" y2="62" stroke="#94a3b8" stroke-width="1.5"/>
+          <line x1="19" y1="71" x2="28" y2="71" stroke="#f59e0b" stroke-width="2.2"/>
+          <line x1="19" y1="85" x2="28" y2="85" stroke="#f59e0b" stroke-width="2.2"/>
+          <line x1="21" y1="94" x2="27" y2="94" stroke="#94a3b8" stroke-width="1.5"/>
+          <g fill="#94a3b8" font-size="7.5" font-weight="bold" text-anchor="middle">
+            <text x="64" y="12">20m</text>
+            <text x="124" y="12">40m</text>
+            <text x="184" y="12">60m</text>
+          </g>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11.5" text-anchor="middle">
+            <text x="62" y="45">7</text><text x="118" y="43">8</text><text x="178" y="43">9</text>
+            <text x="64" y="82" fill="#38bdf8">4</text><text x="120" y="82" fill="#38bdf8">5</text><text x="180" y="82" fill="#38bdf8">6</text>
+            <text x="62" y="118">1</text><text x="118" y="120">2</text><text x="178" y="120">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">Left End • Goal Square & 20 / 40 / 60m Arcs</div>
+      `;
+    }
+    if (mode === 'END_RIGHT') {
+      return `
+        <svg viewBox="0 0 250 150" width="246" height="148">
+          <defs>
+            <clipPath id="clipRightEnd">
+              <path d="M 18 18 C 140 14, 216 32, 226 62 L 226 94 C 216 124, 140 142, 18 138 Z"/>
+            </clipPath>
+          </defs>
+          <path d="M 18 18 C 140 14, 216 32, 226 62 L 226 94 C 216 124, 140 142, 18 138 Z" fill="#143326"/>
+          <g clip-path="url(#clipRightEnd)">
+            <line x1="15" y1="56" x2="230" y2="56" stroke="#334155" stroke-width="1"/>
+            <line x1="15" y1="100" x2="230" y2="100" stroke="#334155" stroke-width="1"/>
+            <circle cx="226" cy="78" r="64" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,3"/>
+            <circle cx="226" cy="78" r="126" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,3"/>
+            <circle cx="226" cy="78" r="188" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,3"/>
+            <rect x="206" y="67" width="20" height="22" fill="rgba(245,158,11,0.12)" stroke="#f8fafc" stroke-width="1.2"/>
+          </g>
+          <path d="M 18 18 C 140 14, 216 32, 226 62 L 226 94 C 216 124, 140 142, 18 138" fill="none" stroke="#38bdf8" stroke-width="1.8"/>
+          <line x1="223" y1="62" x2="229" y2="62" stroke="#94a3b8" stroke-width="1.5"/>
+          <line x1="222" y1="71" x2="231" y2="71" stroke="#f59e0b" stroke-width="2.2"/>
+          <line x1="222" y1="85" x2="231" y2="85" stroke="#f59e0b" stroke-width="2.2"/>
+          <line x1="223" y1="94" x2="229" y2="94" stroke="#94a3b8" stroke-width="1.5"/>
+          <g fill="#94a3b8" font-size="7.5" font-weight="bold" text-anchor="middle">
+            <text x="66" y="12">60m</text>
+            <text x="126" y="12">40m</text>
+            <text x="186" y="12">20m</text>
+          </g>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11.5" text-anchor="middle">
+            <text x="72" y="43">7</text><text x="132" y="43">8</text><text x="188" y="45">9</text>
+            <text x="70" y="82" fill="#38bdf8">4</text><text x="130" y="82" fill="#38bdf8">5</text><text x="186" y="82" fill="#38bdf8">6</text>
+            <text x="72" y="120">1</text><text x="132" y="120">2</text><text x="188" y="118">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">Right End • Goal Square & 20 / 40 / 60m Arcs</div>
+      `;
+    }
+    if (mode === 'COMPASS') {
+      return `
+        <svg viewBox="0 0 250 144" width="246" height="142">
+          <circle cx="125" cy="72" r="56" fill="#143326" stroke="#38bdf8" stroke-width="1.5"/>
+          <line x1="25" y1="72" x2="225" y2="72" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="3,2"/>
+          <line x1="125" y1="10" x2="125" y2="134" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,2"/>
+          <text x="14" y="75" fill="#f59e0b" font-size="8" font-weight="bold">G</text>
+          <text x="230" y="75" fill="#f59e0b" font-size="8" font-weight="bold">G</text>
+          <text x="125" y="9" fill="#94a3b8" font-size="7" text-anchor="middle">FAR WING</text>
+          <text x="125" y="142" fill="#94a3b8" font-size="7" text-anchor="middle">NEAR WING</text>
+          <g fill="#f8fafc" font-family="monospace" font-weight="bold" font-size="11" text-anchor="middle">
+            <text x="86" y="44">7</text><text x="125" y="34">8</text><text x="164" y="44">9</text>
+            <text x="76" y="76" fill="#f59e0b">4</text><text x="125" y="76" fill="#38bdf8">5</text><text x="174" y="76" fill="#f59e0b">6</text>
+            <text x="86" y="108">1</text><text x="125" y="118">2</text><text x="164" y="108">3</text>
+          </g>
+        </svg>
+        <div class="diagram-caption">Stoppage Exit • 4↔6 Goal Line • 8↔2 Wings</div>
+      `;
+    }
+    return '';
+  }
+
+  function renderHUD() {
+    const banner = document.getElementById('hudBanner');
+    const textEl = document.getElementById('hudText');
+    const body = document.getElementById('hudBody');
+    const grid = document.getElementById('keymapContainer');
+    const diag = document.getElementById('diagramContainer');
+
+    if (currentPass === 1) {
+      if (inputState.step === 'P1_SCORE_END') {
+        const t4 = resolveDirectionWinner('4').team;
+        const t6 = resolveDirectionWinner('6').team;
+        banner.className = 'hud-banner awaiting';
+        textEl.textContent = `SCORING SHOT — Which end? [4] Left Goal / [6] Right Goal — [⌫ / Z / Esc] Cancel`;
+        body.className = 'hud-body no-diagram';
+        diag.style.display = 'none';
+        grid.innerHTML = `
+          <div class="key-card score-key" onclick="handleNumpadDigit('4')"><span>← Left Goal (${t4})</span><span class="kbd">4</span></div>
+          <div class="key-card"><span>—</span><span class="kbd">5</span></div>
+          <div class="key-card score-key" onclick="handleNumpadDigit('6')"><span>Right Goal → (${t6})</span><span class="kbd">6</span></div>
+        `;
+      } else if (inputState.step === 'P1_ZONE') {
+        const zMap = getZoneMap(inputState.gridType);
+        banner.className = 'hud-banner awaiting';
+        const sideLabel = inputState.side ? ` (${inputState.side})` : '';
+        textEl.textContent = `AWAITING ZONE [1–9] for ${inputState.type}${sideLabel} — [⌫ / Z / Esc] Cancel`;
+        body.className = 'hud-body';
+        diag.style.display = 'flex';
+        diag.innerHTML = renderDiagramSVG(inputState.gridType);
+        grid.innerHTML = ['7','8','9','4','5','6','1','2','3'].map(k =>
+          `<div class="key-card" onclick="handleNumpadDigit('${k}')"><span>${zMap[k]}</span><span class="kbd">${k}</span></div>`
+        ).join('');
+      } else {
+        banner.className = 'hud-banner';
+        textEl.textContent = 'PASS 1: Event & Location Logging ([⌫ / Z] Step Back Undo)';
+        body.className = 'hud-body';
+        diag.style.display = 'flex';
+        diag.innerHTML = renderDiagramSVG('GROUND');
+        grid.innerHTML = `
+          <div class="key-card" onclick="handleNumpadDigit('7')"><span>Fwd Entry (Left)</span><span class="kbd">7 + Zone</span></div>
+          <div class="key-card score-key" onclick="handleNumpadDigit('8')"><span>Scoring Shot</span><span class="kbd">8 + 4/6</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('9')"><span>Fwd Entry (Right)</span><span class="kbd">9 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('4')"><span>Ball Up</span><span class="kbd">4 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('5')"><span>Centre Bounce</span><span class="kbd">5</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('6')"><span>Boundary Throw-in</span><span class="kbd">6 + Zone</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('1')"><span>Kick-in (Left)</span><span class="kbd">1 + Zone</span></div>
+          <div class="key-card"><span>Spare</span><span class="kbd">2</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('3')"><span>Kick-in (Right)</span><span class="kbd">3 + Zone</span></div>
+        `;
+      }
+    } else {
+      const ev = events.find(e => e.id === selectedId);
+      const t4 = resolveDirectionWinner('4').team;
+      const t6 = resolveDirectionWinner('6').team;
+
+      if (!ev) {
+        banner.className = 'hud-banner';
+        textEl.textContent = 'PASS 2: No event selected (log events in Pass 1 first)';
+        body.className = 'hud-body no-diagram';
+        diag.style.display = 'none';
+        grid.innerHTML = '';
+        return;
+      }
+
+      if (inputState.step === 'P2_COMPASS') {
+        banner.className = 'hud-banner awaiting';
+        textEl.textContent = `STOPPAGE EXIT COMPASS [1–9] — [R / 0] Restart • [⌫ / Z / Esc] Step Back`;
+        body.className = 'hud-body';
+        diag.style.display = 'flex';
+        diag.innerHTML = renderDiagramSVG('COMPASS');
+        grid.innerHTML = ['7','8','9','4','5','6','1','2','3'].map(k =>
+          `<div class="key-card" onclick="handleNumpadDigit('${k}')"><span>${COMPASS[k]}</span><span class="kbd">${k}</span></div>`
+        ).join('');
+      } else {
+        banner.className = 'hud-banner';
+        const needsCompass = isStoppageType(ev.type) ? ' (+ Compass)' : ' (1-Tap)';
+        textEl.textContent = `PASS 2 [${formatTime(ev.time)} ${ev.type}]: Winner${needsCompass} • [R/0] Restart • [⌫/Z] Undo`;
+        body.className = 'hud-body no-diagram';
+        diag.style.display = 'none';
+
+        let label4 = `← Left (${t4})`;
+        let label6 = `Right → (${t6})`;
+
+        if (ev.type === 'Forward Entry') {
+          label4 = ev.entrySide === 'Left Goal' ? `← Mark (${t4})` : `← Turnover (${t4})`;
+          label6 = ev.entrySide === 'Right Goal' ? `Right → Mark (${t6})` : `Right → Turnover (${t6})`;
+        } else if (ev.type === 'Kick-in') {
+          label4 = ev.entrySide === 'Right Def' ? `← Retained (${t4})` : `← Turnover (${t4})`;
+          label6 = ev.entrySide === 'Left Def' ? `Right → Retained (${t6})` : `Right → Turnover (${t6})`;
+        } else if (ev.type === 'Scoring Shot') {
+          label4 = `← Left Goal (${t4})`;
+          label6 = `Right Goal → (${t6})`;
+        } else {
+          label4 = `← Clearance (${t4})`;
+          label6 = `Right → Clearance (${t6})`;
+        }
+
+        grid.innerHTML = `
+          <div class="key-card" onclick="handleNumpadDigit('4')"><span>${label4}</span><span class="kbd">4</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('5')"><span>Neutral / Stoppage</span><span class="kbd">5</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('6')"><span>${label6}</span><span class="kbd">6</span></div>
+        `;
+      }
+    }
+  }
+
+  function deleteEvent(id) {
+    const target = events.find(e => e.id === id);
+    if (!target) return;
+    lastInputHistory = null;
+    pushUndoSnapshot(`Delete ${target.type}`);
+    events = events.filter(e => e.id !== id);
+    if (selectedId === id) {
+      const ordered = getOrderedEvents();
+      selectedId = ordered[0] ? ordered[0].id : null;
+    }
+    saveEvents();
+    updateSelectedTimingUI();
+    renderEvents();
+    renderHUD();
+  }
+
+  function clearEvents() {
+    if (events.length === 0) return;
+    if (!confirm('Clear all tagged events?')) return;
+    lastInputHistory = null;
+    pushUndoSnapshot('Clear all events');
+    events = [];
+    selectedId = null;
+    saveEvents();
+    updateSelectedTimingUI();
+    renderEvents();
+    renderHUD();
+  }
+
+  function getGroupKey(ev) {
+    if (sortMode === 'group_type') return ev.type || 'Other';
+    if (sortMode === 'group_quarter') return ev.quarter || 'Q1';
+    if (sortMode === 'group_outcome') return ev.outcomeCategory || 'Awaiting Pass 2';
+    return null;
+  }
+
+  function renderEvents() {
+    const list = document.getElementById('logList');
+    document.getElementById('countLabel').textContent = events.length;
+
+    const ordered = getOrderedEvents();
+    let lastGroup = null;
+
+    list.innerHTML = ordered.map(ev => {
+      const grp = getGroupKey(ev);
+      let dividerHtml = '';
+      if (grp && grp !== lastGroup) {
+        lastGroup = grp;
+        dividerHtml = `<div class="group-divider">${grp}</div>`;
+      }
+
+      const isSelected = ev.id === selectedId;
+      const statusClass = ev.type === 'Scoring Shot' ? 'scoring' : (ev.outcomeLabel ? 'resolved' : 'pending');
+      const badgeClass = ev.teamWinner === 'Home' ? 'home' : (ev.teamWinner === 'Away' ? 'away' : 'neutral');
+      const locText = [ev.entrySide, ev.zone].filter(Boolean).join(' • ');
+      const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+      const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
+      const post = ev.postSec !== undefined ? ev.postSec : def.post;
+      const clipStart = Math.max(0, ev.time - pre);
+      const clipEnd = ev.time + post;
+
+      const outText = ev.outcomeLabel
+        ? `${ev.outcomeLabel}${ev.exitCompass ? ' → ' + ev.exitCompass : ''}`
+        : 'Awaiting Pass 2';
+      const linkText = getScoreLinkInfo(ev);
+
+      return `
+        ${dividerHtml}
+        <div class="event-row ${statusClass} ${isSelected ? 'selected' : ''}" onclick="selectEvent('${ev.id}', true)">
+          <div>
+            <div class="ts">${ev.quarter || 'Q1'} ${formatTime(ev.time)}</div>
+            <div class="clip-span">-${pre}s / +${post}s</div>
+          </div>
+          <div class="meta">
+            <div class="title-line">${ev.type || 'Event'} ${locText ? `<span style="color:var(--muted);font-weight:400;">(${locText})</span>` : ''}</div>
+            <div class="sub-line">${outText} • Clip ${formatTime(clipStart)}–${formatTime(clipEnd)}</div>
+            ${linkText ? `<div class="link-line">${linkText}</div>` : ''}
+          </div>
+          <div>
+            ${ev.outcomeLabel ? `<span class="badge ${badgeClass}">${ev.teamWinner}</span>` : `<span class="badge">P1</span>`}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function exportCSV() {
+    const headers = [
+      'Quarter', 'Timestamp', 'Seconds', 'Pre_Sec', 'Post_Sec',
+      'Clip_Start_Sec', 'Clip_End_Sec', 'Event_Type', 'Entry_Side',
+      'Zone', 'Outcome_Key', 'Team_Winner', 'Outcome_Category', 'Outcome_Detail', 'Exit_Compass',
+      'Score_Link'
+    ];
+    const ordered = getOrderedEvents();
+    const rows = ordered.map(e => {
+      const def = categoryWindows[e.type] || { pre: 3, post: 7 };
+      const pre = e.preSec !== undefined ? e.preSec : def.pre;
+      const post = e.postSec !== undefined ? e.postSec : def.post;
+      const start = Math.max(0, Number((e.time - pre).toFixed(1)));
+      const end = Number((e.time + post).toFixed(1));
+      const linkInfo = getScoreLinkInfo(e);
+      return [
+        e.quarter || '',
+        formatTime(e.time),
+        e.time,
+        pre,
+        post,
+        start,
+        end,
+        `"${e.type || ''}"`,
+        `"${e.entrySide || ''}"`,
+        `"${e.zone || ''}"`,
+        e.outcomeKey || '',
+        `"${e.teamWinner || ''}"`,
+        `"${e.outcomeCategory || ''}"`,
+        `"${e.outcomeLabel || ''}"`,
+        `"${e.exitCompass || ''}"`,
+        `"${linkInfo}"`
+      ].join(',');
+    });
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `footytag_${document.getElementById('quarterSelect').value}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // Poll YouTube player every 200ms so the clock stays live even when paused/scrubbed
+  setInterval(() => {
+    const liveEl = document.getElementById('liveClock');
+    const lockedEl = document.getElementById('lockedClock');
+    if (liveEl && player && typeof player.getCurrentTime === 'function') {
+      liveEl.textContent = formatTime(player.getCurrentTime());
+    }
+    if (lockedEl) {
+      const hasLockedTime =
+        (inputState.step === 'P1_ZONE' || inputState.step === 'P1_SCORE_END') &&
+        inputState.time !== undefined;
+      if (hasLockedTime) {
+        lockedEl.style.display = 'inline-block';
+        lockedEl.textContent = `LOCKED ${formatTime(inputState.time)}`;
+      } else {
+        lockedEl.style.display = 'none';
+      }
+    }
+  }, 200);
+
+  loadPresetInputs();
+  updateSelectedTimingUI();
+  updateUndoUI();
+  renderHUD();
+  renderEvents();
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
