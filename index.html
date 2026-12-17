@@ -1129,4 +1129,161 @@
         if (ev.type === 'Forward Entry') {
           label4 = ev.entrySide === 'Left Goal' ? `← Mark (${t4})` : `← Turnover (${t4})`;
           label6 = ev.entrySide === 'Right Goal' ? `Right → Mark (${t6})` : `Right → Turnover (${t6})`;
-        } else if
+        } else if (ev.type === 'Kick-in') {
+          label4 = ev.entrySide === 'Right Def' ? `← Retained (${t4})` : `← Turnover (${t4})`;
+          label6 = ev.entrySide === 'Left Def' ? `Right → Retained (${t6})` : `Right → Turnover (${t6})`;
+        } else if (ev.type === 'Scoring Shot') {
+          label4 = `← Left Goal (${t4})`;
+          label6 = `Right Goal → (${t6})`;
+        } else {
+          label4 = `← Clearance (${t4})`;
+          label6 = `Right → Clearance (${t6})`;
+        }
+
+        grid.innerHTML = `
+          <div class="key-card" onclick="handleNumpadDigit('4')"><span>${label4}</span><span class="kbd">4</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('5')"><span>Neutral / Stoppage</span><span class="kbd">5</span></div>
+          <div class="key-card" onclick="handleNumpadDigit('6')"><span>${label6}</span><span class="kbd">6</span></div>
+        `;
+      }
+    }
+  }
+
+  function deleteEvent(id) {
+    const target = events.find(e => e.id === id);
+    if (!target) return;
+    pushUndoSnapshot(`Delete ${target.type}`);
+    events = events.filter(e => e.id !== id);
+    if (selectedId === id) {
+      const ordered = getOrderedEvents();
+      selectedId = ordered[0] ? ordered[0].id : null;
+    }
+    saveEvents();
+    updateSelectedTimingUI();
+    renderEvents();
+    renderHUD();
+  }
+
+  function clearEvents() {
+    if (events.length === 0) return;
+    if (!confirm('Clear all tagged events?')) return;
+    pushUndoSnapshot('Clear all events');
+    events = [];
+    selectedId = null;
+    saveEvents();
+    updateSelectedTimingUI();
+    renderEvents();
+    renderHUD();
+  }
+
+  function getGroupKey(ev) {
+    if (sortMode === 'group_type') return ev.type || 'Other';
+    if (sortMode === 'group_quarter') return ev.quarter || 'Q1';
+    if (sortMode === 'group_outcome') return ev.outcomeCategory || 'Awaiting Pass 2';
+    return null;
+  }
+
+  function renderEvents() {
+    const list = document.getElementById('logList');
+    document.getElementById('countLabel').textContent = events.length;
+
+    const ordered = getOrderedEvents();
+    let lastGroup = null;
+
+    list.innerHTML = ordered.map(ev => {
+      const grp = getGroupKey(ev);
+      let dividerHtml = '';
+      if (grp && grp !== lastGroup) {
+        lastGroup = grp;
+        dividerHtml = `<div class="group-divider">${grp}</div>`;
+      }
+
+      const isSelected = ev.id === selectedId;
+      const statusClass = ev.type === 'Scoring Shot' ? 'scoring' : (ev.outcomeLabel ? 'resolved' : 'pending');
+      const badgeClass = ev.teamWinner === 'Home' ? 'home' : (ev.teamWinner === 'Away' ? 'away' : 'neutral');
+      const locText = [ev.entrySide, ev.zone].filter(Boolean).join(' • ');
+      const def = categoryWindows[ev.type] || { pre: 3, post: 7 };
+      const pre = ev.preSec !== undefined ? ev.preSec : def.pre;
+      const post = ev.postSec !== undefined ? ev.postSec : def.post;
+      const clipStart = Math.max(0, ev.time - pre);
+      const clipEnd = ev.time + post;
+
+      const outText = ev.outcomeLabel
+        ? `${ev.outcomeLabel}${ev.exitCompass ? ' → ' + ev.exitCompass : ''}`
+        : 'Awaiting Pass 2';
+      const linkText = getScoreLinkInfo(ev);
+
+      return `
+        ${dividerHtml}
+        <div class="event-row ${statusClass} ${isSelected ? 'selected' : ''}" onclick="selectEvent('${ev.id}', true)">
+          <div>
+            <div class="ts">${ev.quarter || 'Q1'} ${formatTime(ev.time)}</div>
+            <div class="clip-span">-${pre}s / +${post}s</div>
+          </div>
+          <div class="meta">
+            <div class="title-line">${ev.type || 'Event'} ${locText ? `<span style="color:var(--muted);font-weight:400;">(${locText})</span>` : ''}</div>
+            <div class="sub-line">${outText} • Clip ${formatTime(clipStart)}–${formatTime(clipEnd)}</div>
+            ${linkText ? `<div class="link-line">${linkText}</div>` : ''}
+          </div>
+          <div>
+            ${ev.outcomeLabel ? `<span class="badge ${badgeClass}">${ev.teamWinner}</span>` : `<span class="badge">P1</span>`}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function exportCSV() {
+    const headers = [
+      'Quarter', 'Timestamp', 'Seconds', 'Pre_Sec', 'Post_Sec',
+      'Clip_Start_Sec', 'Clip_End_Sec', 'Event_Type', 'Entry_Side',
+      'Zone', 'Outcome_Key', 'Team_Winner', 'Outcome_Category', 'Outcome_Detail', 'Exit_Compass',
+      'Score_Link'
+    ];
+    const ordered = getOrderedEvents();
+    const rows = ordered.map(e => {
+      const def = categoryWindows[e.type] || { pre: 3, post: 7 };
+      const pre = e.preSec !== undefined ? e.preSec : def.pre;
+      const post = e.postSec !== undefined ? e.postSec : def.post;
+      const start = Math.max(0, Number((e.time - pre).toFixed(1)));
+      const end = Number((e.time + post).toFixed(1));
+      const linkInfo = getScoreLinkInfo(e);
+      return [
+        e.quarter || '',
+        formatTime(e.time),
+        e.time,
+        pre,
+        post,
+        start,
+        end,
+        `"${e.type || ''}"`,
+        `"${e.entrySide || ''}"`,
+        `"${e.zone || ''}"`,
+        e.outcomeKey || '',
+        `"${e.teamWinner || ''}"`,
+        `"${e.outcomeCategory || ''}"`,
+        `"${e.outcomeLabel || ''}"`,
+        `"${e.exitCompass || ''}"`,
+        `"${linkInfo}"`
+      ].join(',');
+    });
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `footytag_${document.getElementById('quarterSelect').value}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  loadPresetInputs();
+  updateSelectedTimingUI();
+  updateUndoUI();
+  renderHUD();
+  renderEvents();
+</script>
+<script src="https://www.youtube.com/iframe_api" async></script>
+</body>
+</html>
